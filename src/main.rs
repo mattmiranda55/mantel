@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bench;
 mod flip;
 mod stats;
 
@@ -27,6 +28,7 @@ Usage: mantel [options]
   --image FILE     show this PNG, JPEG or WebP instead of the built-in one
   --seconds        show seconds, which flips every second instead of every minute
   --no-stats       start with the stats line hidden
+  --bench          time several ways of drawing a flip (about 35 seconds), then quit
   --windowed       open in a window instead of fullscreen
   --log FILE       where to write one line of stats a minute (default: mantel-test.log)
 
@@ -37,6 +39,7 @@ struct Options {
     seconds: bool,
     stats: bool,
     fullscreen: bool,
+    bench: bool,
     log: PathBuf,
 }
 
@@ -46,6 +49,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         seconds: false,
         stats: true,
         fullscreen: true,
+        bench: false,
         log: "mantel-test.log".into(),
     };
     let mut args = args.iter();
@@ -60,6 +64,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--log" => o.log = file()?,
             "--seconds" => o.seconds = true,
             "--no-stats" => o.stats = false,
+            "--bench" => o.bench = true,
             "--windowed" => o.fullscreen = false,
             other => return Err(format!("unknown option {other}")),
         }
@@ -223,6 +228,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 &format!("d{p}{i}"),
                 digit,
                 &s.hinge,
+                true,
                 card_w,
                 card_h,
             ));
@@ -284,6 +290,9 @@ fn main() {
         return;
     }
     let options = parse(args).unwrap_or_else(|e| fail(&format!("{e}\n\n{HELP}")));
+    if options.bench {
+        return bench::run(options.fullscreen);
+    }
     let image = match &options.image {
         Some(path) => std::fs::read(path)
             .unwrap_or_else(|e| fail(&format!("cannot read {}: {e}", path.display()))),

@@ -96,7 +96,7 @@ fn half(ch: char, which: Half, w: f32, h: f32) -> El {
         .child(glyph)
 }
 
-pub fn card(key: &str, digit: &Digit, hinge: &Hinge, w: f32, h: f32) -> El {
+pub fn card(key: &str, digit: &Digit, hinge: &Hinge, shaded: bool, w: f32, h: f32) -> El {
     let below = digit.previous.unwrap_or(digit.current);
     let mut card = el()
         .key(key.to_owned())
@@ -112,7 +112,7 @@ pub fn card(key: &str, digit: &Digit, hinge: &Hinge, w: f32, h: f32) -> El {
                     .origin(0.5, 1.0)
                     .perspective(h * 3.0)
                     .live_rotate_x(&hinge.top)
-                    .child(shadow(w, h / 2.0, &hinge.top_shade)),
+                    .children(shaded.then(|| shadow(w, h / 2.0, &hinge.top_shade))),
             )
             .child(
                 half(digit.current, Half::Bottom, w, h)
@@ -121,7 +121,7 @@ pub fn card(key: &str, digit: &Digit, hinge: &Hinge, w: f32, h: f32) -> El {
                     .origin(0.5, 0.0)
                     .perspective(h * 3.0)
                     .live_rotate_x(&hinge.bottom)
-                    .child(shadow(w, h / 2.0, &hinge.bottom_shade)),
+                    .children(shaded.then(|| shadow(w, h / 2.0, &hinge.bottom_shade))),
             );
     }
     let seam = (h * 0.008).max(1.0);
