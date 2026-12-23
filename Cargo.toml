@@ -1,0 +1,13 @@
+[package]
+name = "mantel"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+description = "A customizable always-on dashboard for the Raspberry Pi"
+repository = "https://github.com/mattmiranda55/mantel"
+publish = false
+
+[dependencies]
+jiff = "0.2"
+# Rune is pre-release and has no stable versions, so it is pinned to one `dev` commit.
+rune = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
