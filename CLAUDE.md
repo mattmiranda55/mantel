@@ -65,13 +65,29 @@ Measured on it with `--bench`:
 | Case | fps | |
 |---|---|---|
 | `floor` | 60 | one small square moves |
-| `squash` | 60 | flaps drawn as images with `live_h_frac`, no layers |
-| `turn` | 33 | flaps turned with `live_rotate_x` |
-| `turn+shade` | 24 | the same, darkened with `live_opacity` |
-| `repaint` | 15 | the whole screen changes every frame |
+| `flip` | 60 | one digit flips, as the clock draws it |
+| `flip x4` | 44 | all four digits flip at once, as at 10:00 |
+| `turn` | 52 | flaps turned with `live_rotate_x` |
+| `turn+shade` | 38 | the same, darkened with `live_opacity` |
+| `repaint` | 40 | the whole screen changes every frame |
 
 `RUNE_PRESENT_MODE=mailbox` changes nothing. At rest the app uses under 1% CPU and about 104 MB.
 
+What it took to reach 60 fps:
+
+- **Cost follows the changed area and how many things are stacked in it.** On top of that, every frame
+  has a large fixed cost at 1080p, so there is little room left.
+- **Load pictures through `ImageCache`.** `Pixels::from_rgba` is drawn by a far slower shader. Crop
+  pictures to what they show, and use plain rectangles for the rest.
+- **Keep `.transparent(true)`.** Rune clears a transparent window with a much cheaper shader. The page
+  still has to paint its own background.
+- **Warm up before an animation that starts from rest.** Rune releases its GPU pictures while nothing
+  moves, then redraws the whole screen for about six slow frames. New images also cost a frame. The
+  clock puts each flip on screen half a second early and holds it still (`WARM_UP_MS` in `main.rs`).
+- **Don't let anything reach zero height or opacity during an animation.** Rune drops it from the draw
+  list, which redraws a much bigger area when it goes and when it comes back.
+- **Check the real clock as well as `--bench`.** The bench never rests, so it missed the warm-up problem.
+- **Wait for `capture_subtree` with the app's `Waker`.** With `tx.wake_after` it may never arrive.
 - **Don't animate anything that needs an offscreen layer.** That includes 3D rotation and `scale_xy`,
   and here `live_opacity` too. `live_offset`, `live_w_frac` and `live_h_frac` don't use layers.
 - **Don't animate the whole screen.** Full-screen fades and slides between pages will be choppy.
@@ -79,14 +95,11 @@ Measured on it with `--bench`:
 
 ## Next steps
 
-1. Redraw the flip without layers. `flip.rs` still uses the slow `turn+shade` method. Render the digit
-   halves to images and squash them with `live_h_frac`, as `squash` in `bench.rs` does with a
-   placeholder picture. Shade them without `live_opacity`. Target: 60 fps on the Pi.
-2. Leave it running for a day or two. `~/mantel-test.log` on the Pi gets one line a minute; watch for
+1. Leave it running for a day or two. `~/mantel-test.log` on the Pi gets one line a minute; watch for
    memory growth.
-3. Core: TOML layout, live reload, CLI, systemd service.
-4. Sources: weather, RSS, calendar, then sports.
-5. Release: GitHub Actions builds, `install.sh`, docs, example layouts.
+2. Core: TOML layout, live reload, CLI, systemd service.
+3. Sources: weather, RSS, calendar, then sports.
+4. Release: GitHub Actions builds, `install.sh`, docs, example layouts.
 
 ## Working on it
 
@@ -95,6 +108,7 @@ cargo fmt && cargo clippy --all-targets --locked -- -D warnings && cargo test --
 cargo run -- --windowed             # try it on this machine
 MANTEL_PI=<ssh host> scripts/deploy.sh            # build, copy to the Pi, restart
 MANTEL_PI=<ssh host> scripts/deploy.sh --seconds  # the same, with options
+MANTEL_PI=<ssh host> MANTEL_VIA=<ssh host> scripts/deploy.sh  # when another machine reaches the Pi
 ```
 
 **Never build on the Pi.** Compiling Rune used up its memory and it had to be power-cycled.

@@ -1,11 +1,8 @@
 //! `--bench`: times different ways of drawing one flipping digit, prints the results and quits.
 
-use crate::flip::{self, Digit, Hinge};
+use crate::flip::{self, Digit, Faces, Half, Hinge};
 use crate::stats::Meter;
-use rune::{
-    App, AppSpec, Color, Cursor, Cx, El, Image, ImageCache, Live, TextStyle, Tx, Waker, col, el,
-    row, text,
-};
+use rune::{App, AppSpec, Color, Cursor, Cx, El, Live, TextStyle, Tx, Waker, col, el, row, text};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -19,18 +16,21 @@ enum Case {
     Floor,
     /// The whole screen is redrawn, with no offscreen layers.
     Repaint,
-    /// Flaps squash flat instead of turning, with no offscreen layers.
-    Squash,
-    /// Flaps turn in 3D.
+    /// One digit flips, as the clock draws it.
+    Flip,
+    /// All four digits flip at once, as at 10:00.
+    FlipAll,
+    /// Flaps turn in 3D, which needs offscreen layers.
     Turn,
-    /// Flaps turn in 3D and darken, as the clock draws them.
+    /// Flaps turn in 3D and darken with `live_opacity`, which needs more of them.
     TurnShaded,
 }
 
-const CASES: [(Case, &str); 5] = [
+const CASES: [(Case, &str); 6] = [
     (Case::Floor, "floor"),
     (Case::Repaint, "repaint"),
-    (Case::Squash, "squash"),
+    (Case::Flip, "flip"),
+    (Case::FlipAll, "flip x4"),
     (Case::Turn, "turn"),
     (Case::TurnShaded, "turn+shade"),
 ];
@@ -40,21 +40,27 @@ struct State {
     case_started: f64,
     measuring: bool,
     hinge: Hinge,
-    top: Live<f32>,
-    bottom: Live<f32>,
+    faces: Faces,
+    /// Angle and shadow opacity of the top and bottom flap in the 3D cases.
+    turn: [(Live<f32>, Live<f32>); 2],
     slide: Live<[f32; 2]>,
+    /// Changes unseen every frame, as in the clock, so that Rune never skips one.
+    tick: Live<Color>,
     tint: f32,
-    image: Option<Image>,
     meter: Rc<RefCell<Meter>>,
     screen: Cell<(f32, f32)>,
 }
 
 fn setup(s: &mut State, waker: Waker) {
-    s.image = Some(ImageCache::new(waker).load(&include_bytes!("../assets/test.png")[..]));
+    s.faces.setup(waker);
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     tx.instant();
+    if s.faces.poll(tx) {
+        s.case_started = clock;
+        return false;
+    }
     let into = clock - s.case_started;
     let (case, name) = CASES[s.case];
     if !s.measuring && into >= WARM_UP {
@@ -78,29 +84,47 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         return true;
     }
 
-    let progress = ((into / flip::DURATION) % 1.0) as f32;
+    // Forward then back, since starting over would change the whole card in one frame.
+    let turns = (into / flip::DURATION) % 2.0;
+    let progress = (1.0 - (turns - 1.0).abs()) as f32;
     s.hinge.set(progress);
-    s.top.set((1.0 - progress * 2.0).max(0.0));
-    s.bottom.set((progress * 2.0 - 1.0).max(0.0));
+    let (top, bottom) = flip::angles(progress);
+    for ((turn, shadow), angle) in s.turn.iter().zip([top, bottom]) {
+        turn.set(angle);
+        shadow.set(flip::shade(angle).a);
+    }
     s.slide.set([progress * 200.0, 0.0]);
+    s.tick
+        .set(Color::BLACK.alpha(0.5 + (into % 1.0) as f32 / 2.0));
     s.tint = progress * 0.05;
     tx.wake_after(Duration::ZERO);
     case == Case::Repaint
 }
 
-fn squash(s: &State, w: f32, h: f32) -> El {
-    let Some(image) = &s.image else { return el() };
-    let flap = |key: &str, y: f32, origin: f32, height: &Live<f32>| {
-        el().key(key.to_owned())
+/// The flaps of a flip from 3 to 4, turning in 3D.
+fn turning(s: &State, shaded: bool, w: f32, h: f32) -> El {
+    let flap = |ch: char, which: Half, y: f32, hinge_y: f32, (turn, shadow): &(_, Live<f32>)| {
+        let text_y = if hinge_y == 1.0 { 0.0 } else { -h / 2.0 };
+        el().size(w, h / 2.0)
+            .fill(flip::card_color(0.0))
+            .clip_corners(flip::corners(which, h))
+            .child(flip::glyph(ch, w, h).absolute(0.0, text_y))
+            .key(format!("turn-{ch}"))
             .absolute(0.0, y)
-            .size(w, h / 2.0)
-            .origin(0.5, origin)
-            .pixels(image.pixels())
-            .live_h_frac(height)
+            .origin(0.5, hinge_y)
+            .perspective(h * 3.0)
+            .live_rotate_x(turn)
+            .children(shaded.then(|| {
+                el().absolute(0.0, 0.0)
+                    .size(w, h / 2.0)
+                    .fill(Color::BLACK)
+                    .live_opacity(shadow)
+            }))
     };
-    el().size(w, h)
-        .child(flap("squash-top", 0.0, 1.0, &s.top))
-        .child(flap("squash-bottom", h / 2.0, 0.0, &s.bottom))
+    el().absolute(0.0, 0.0)
+        .size(w, h)
+        .child(flap('3', Half::Top, 0.0, 1.0, &s.turn[0]))
+        .child(flap('4', Half::Bottom, h / 2.0, 0.0, &s.turn[1]))
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -108,19 +132,21 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let scale = cx.env().scale;
     s.screen.set((w * scale, h * scale));
     let (case, name) = CASES[s.case.min(CASES.len() - 1)];
-    let (card_w, card_h) = (h * 0.36 / 1.45, h * 0.36);
+    let (card_w, card_h) = flip::card_size(h * 0.36 / 1.45, h * 0.36, scale);
 
-    let turning = matches!(case, Case::Turn | Case::TurnShaded);
     let mut clock = row().gap(card_w * 0.08);
-    for (i, current) in "1234".chars().enumerate() {
-        let previous = (turning && i == 3).then_some('3');
-        let digit = Digit { current, previous };
-        let shaded = case == Case::TurnShaded;
-        clock = clock.child(if case == Case::Squash && i == 3 {
-            squash(s, card_w, card_h)
-        } else {
-            flip::card(&format!("b{i}"), &digit, &s.hinge, shaded, card_w, card_h)
-        });
+    for (i, (previous, current)) in "0123".chars().zip("1234".chars()).enumerate() {
+        let last = i == 3;
+        let flips = case == Case::FlipAll || (case == Case::Flip && last);
+        let digit = Digit {
+            current,
+            previous: flips.then_some(previous),
+        };
+        let mut card = flip::card(&format!("b{i}"), &digit, &s.hinge, &s.faces, card_w, card_h);
+        if last && matches!(case, Case::Turn | Case::TurnShaded) {
+            card = card.child(turning(s, case == Case::TurnShaded, card_w, card_h));
+        }
+        clock = clock.child(card);
     }
     let mut page = col()
         .w_full()
@@ -140,7 +166,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             text(name)
                 .font(TextStyle::new(h * 0.04, 500.0))
                 .color(Color::WHITE),
-        );
+        )
+        .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick))
+        .children(s.faces.sheet(card_w, card_h, scale));
     if case == Case::Floor {
         page = page.child(
             el().absolute(h * 0.04, h * 0.04)
@@ -160,11 +188,11 @@ pub fn run(fullscreen: bool) {
         case_started: 0.0,
         measuring: false,
         hinge: Hinge::new(),
-        top: Live::new(1.0),
-        bottom: Live::new(0.0),
+        faces: Faces::default(),
+        turn: [(); 2].map(|()| (Live::new(0.0), Live::new(0.0))),
         slide: Live::new([0.0, 0.0]),
+        tick: Live::new(Color::BLACK),
         tint: 0.0,
-        image: None,
         meter,
         screen: Cell::new((0.0, 0.0)),
     };
@@ -173,6 +201,7 @@ pub fn run(fullscreen: bool) {
     spec.poll = Some(poll);
     App::new_with(spec, move || state)
         .full_screen(fullscreen)
+        .transparent(true)
         .on_frame_drawn(move |_| drawn.borrow_mut().drawn(Instant::now()))
         .on_frame_presented(move |f| presented.borrow_mut().presented(f.presented_at()))
         .run();

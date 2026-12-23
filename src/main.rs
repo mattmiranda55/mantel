@@ -8,10 +8,10 @@ mod bench;
 mod flip;
 mod stats;
 
-use flip::{Digit, Hinge};
+use flip::{Digit, Faces, Hinge};
 use rune::{
-    App, AppSpec, Color, Cursor, Cx, El, Image, ImageCache, Key, KeyEvent, SurfaceFit, TextStyle,
-    Tx, Waker, col, el, row, text,
+    App, AppSpec, Color, Cursor, Cx, El, Image, ImageCache, Key, KeyEvent, Live, SurfaceFit,
+    TextStyle, Tx, Waker, col, el, row, text,
 };
 use stats::{Flip, Meter, Sampler, Usage};
 use std::cell::RefCell;
@@ -28,7 +28,7 @@ Usage: mantel [options]
   --image FILE     show this PNG, JPEG or WebP instead of the built-in one
   --seconds        show seconds, which flips every second instead of every minute
   --no-stats       start with the stats line hidden
-  --bench          time several ways of drawing a flip (about 35 seconds), then quit
+  --bench          time several ways of drawing a flip (about 45 seconds), then quit
   --windowed       open in a window instead of fullscreen
   --log FILE       where to write one line of stats a minute (default: mantel-test.log)
 
@@ -79,7 +79,10 @@ struct State {
     image: Option<Image>,
     digits: Vec<Digit>,
     hinge: Hinge,
-    flip_started: Option<f64>,
+    faces: Faces,
+    /// When the flip on screen starts moving, which can be up to `WARM_UP_MS` away.
+    flip_starts: Option<f64>,
+    warm_up: Live<Color>,
     date: String,
     /// What is drawing, as the last frame reported it.
     gpu: RefCell<String>,
@@ -96,20 +99,45 @@ struct State {
 }
 
 fn setup(s: &mut State, waker: Waker) {
+    s.faces.setup(waker.clone());
     if let Some(bytes) = s.image_bytes.take() {
         s.image = Some(ImageCache::new(waker).load(bytes));
     }
 }
 
+/// How long before the minute turns to put its flip on screen, not yet moving. After a rest, Rune
+/// redraws the whole screen for several slow frames, and new digits have to be uploaded.
+const WARM_UP_MS: i64 = 500;
+
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     tx.instant();
     let now = jiff::Zoned::now();
-    let mut changed = update_time(s, &now, clock);
+    let (step, lead) = if s.seconds {
+        (1_000, 0)
+    } else {
+        (60_000, WARM_UP_MS)
+    };
+    let ahead = &now + Duration::from_millis(lead as u64);
+    let ahead_ms = ahead.timestamp().as_millisecond();
+    let wait = (lead - ahead_ms.rem_euclid(step)).max(0);
+    let mut changed = update_digits(s, &ahead, clock + wait as f64 / 1000.0);
 
-    if let Some(started) = s.flip_started {
-        let progress = (clock - started) / flip::DURATION;
+    let date = now.strftime("%A, %B %-d  ·  %p").to_string();
+    if s.date != date {
+        s.date = date;
+        changed = true;
+    }
+
+    if let Some(starts) = s.flip_starts {
+        let progress = (clock - starts) / flip::DURATION;
         if progress < 1.0 {
-            s.hinge.set(progress as f32);
+            // Black on the black page. Rune skips a frame when nothing changes, as while warming up.
+            s.warm_up
+                .set(Color::BLACK.alpha(0.75 + progress as f32 / 4.0));
+            if progress >= 0.0 {
+                s.meter.borrow_mut().start_once();
+                s.hinge.set(progress as f32);
+            }
             tx.wake_after(Duration::ZERO);
             return changed;
         }
@@ -117,21 +145,22 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
-    let step = if s.seconds { 1_000 } else { 60_000 };
-    let ms = now.timestamp().as_millisecond();
-    tx.wake_at_unix((ms.div_euclid(step) + 1) * step);
+    if s.faces.poll(tx) {
+        return changed;
+    }
+    tx.wake_at_unix((ahead_ms.div_euclid(step) + 1) * step - lead);
     changed
 }
 
-fn update_time(s: &mut State, now: &jiff::Zoned, clock: f64) -> bool {
-    let shown = now
+/// Shows the time `at`, with a flip from the time before it that starts moving at `starts`.
+fn update_digits(s: &mut State, at: &jiff::Zoned, starts: f64) -> bool {
+    let shown = at
         .strftime(if s.seconds { "%I%M%S" } else { "%I%M" })
         .to_string();
     if s.digits.iter().map(|d| d.current).eq(shown.chars()) {
         return false;
     }
-    let first = s.digits.is_empty();
-    if first {
+    if s.digits.is_empty() {
         s.digits = shown
             .chars()
             .map(|current| Digit {
@@ -145,15 +174,13 @@ fn update_time(s: &mut State, now: &jiff::Zoned, clock: f64) -> bool {
             digit.current = next;
         }
         s.hinge.set(0.0);
-        s.flip_started = Some(clock);
-        s.meter.borrow_mut().start();
+        s.flip_starts = Some(starts);
     }
-    s.date = now.strftime("%A, %B %-d  ·  %p").to_string();
     true
 }
 
 fn finish_flip(s: &mut State) {
-    s.flip_started = None;
+    s.flip_starts = None;
     for digit in &mut s.digits {
         digit.previous = None;
     }
@@ -219,7 +246,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let pairs = s.digits.len() as f32 / 2.0;
     let units = pairs * 2.08 + (pairs - 1.0).max(0.0) * 0.35;
     let card_w = (w * 0.86 / units.max(1.0)).min(h * 0.36 / 1.45);
-    let card_h = card_w * 1.45;
+    let scale = cx.env().scale;
+    let (card_w, card_h) = flip::card_size(card_w, card_w * 1.45, scale);
     let mut clock = row().gap(card_w * 0.35);
     for (p, pair) in s.digits.chunks(2).enumerate() {
         let mut group = row().gap(card_w * 0.08);
@@ -228,7 +256,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 &format!("d{p}{i}"),
                 digit,
                 &s.hinge,
-                true,
+                &s.faces,
                 card_w,
                 card_h,
             ));
@@ -248,7 +276,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .hit()
         .cursor(Cursor::Hidden)
         .child(clock)
-        .child(date);
+        .child(date)
+        .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.warm_up))
+        .children(s.faces.sheet(card_w, card_h, scale));
 
     if let Some(image) = &s.image {
         let side = h * 0.2;
@@ -266,7 +296,6 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         });
     s.gpu.replace(gpu.clone());
     if s.show_stats {
-        let scale = cx.env().scale;
         let line = format!(
             "{gpu}  {:.0}x{:.0}  {}",
             w * scale,
@@ -321,7 +350,9 @@ fn main() {
         image: None,
         digits: Vec::new(),
         hinge: Hinge::new(),
-        flip_started: None,
+        faces: Faces::default(),
+        flip_starts: None,
+        warm_up: Live::new(Color::TRANSPARENT),
         date: String::new(),
         gpu: RefCell::default(),
         meter,
@@ -340,6 +371,8 @@ fn main() {
     spec.on_key = Some(on_key);
     App::new_with(spec, move || state)
         .full_screen(options.fullscreen)
+        // The page covers it all, but Rune clears a transparent window far more cheaply.
+        .transparent(true)
         .on_frame_drawn(move |_| drawn.borrow_mut().drawn(Instant::now()))
         .on_frame_presented(move |f| presented.borrow_mut().presented(f.presented_at()))
         .run();
