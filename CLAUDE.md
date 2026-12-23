@@ -5,7 +5,7 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `flip-clock` and `date`. `update`, multiple pages and `install.sh` are not built yet.
+far are `flip-clock`, `date` and `images`. `update`, multiple pages and `install.sh` are not built yet.
 
 ## Why it exists
 
@@ -56,9 +56,17 @@ hours = 12
 3. Put settings such as keys and locations in `KIND.private`, so that `config export` hides them. Links
    are always hidden.
 
-The dashboard takes `x`, `y`, `size`, `anchor` and `layer` out of the section, so a module only sees
+The dashboard takes `x`, `y`, `size`, `anchor`, `layer` and `font` out of the section, so a module only sees
 its own settings. `poll` returns when it next has to run. A module keeps running through a reload
 unless its own settings change.
+
+`images` is the example for a module that uses the network. `bucket.rs` does the fetching on its own
+thread and knows nothing about Rune. The thread sends news over a channel, calls the `Waker`, and stops
+when the module is dropped. Pictures are copied to `~/.cache/mantel/images`, so they show offline.
+
+- A public R2 link can't list a folder, so `images` needs the S3 API link and a read-only key.
+- Don't change anything big as a minute turns, because it would slow the flip. `images` waits two
+  seconds past it.
 
 The owner's setup to reproduce first: flip clock (HH:MM, 12-hour, no seconds) with the date, current
 weather and a 3-day forecast (weather.gov, imperial), an RSS headline ticker, scores for chosen

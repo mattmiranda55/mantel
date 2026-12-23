@@ -1,6 +1,6 @@
 //! `[date]`: the date, or anything else a time format can say.
 
-use super::{Kind, Module, Poll, Update, Wake, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, settings};
 use jiff::Zoned;
 use jiff::fmt::strtime;
 use rune::{Color, El, TextStyle, text};
@@ -73,9 +73,9 @@ impl Module for Date {
         }
     }
 
-    fn view(&self, size: f32, _scale: f32) -> El {
+    fn view(&self, look: &Look) -> El {
         text(self.shown.as_str())
-            .font(TextStyle::new(size, 500.0))
+            .font(TextStyle::new(look.size, 500.0).family(look.font))
             .color(self.color)
     }
 }

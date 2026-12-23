@@ -4,12 +4,13 @@
 
 pub mod date;
 pub mod flip_clock;
+pub mod images;
 
-use rune::{El, Tx, Waker};
+use rune::{El, Family, Tx, Waker};
 use serde::de::DeserializeOwned;
 use toml::Table;
 
-pub const KINDS: &[Kind] = &[flip_clock::KIND, date::KIND];
+pub const KINDS: &[Kind] = &[flip_clock::KIND, date::KIND, images::KIND];
 
 pub struct Kind {
     /// Its name in `enabled`, and the name of its section.
@@ -24,8 +25,16 @@ pub trait Module {
     /// Updates what the module shows. It also runs when only another module needed it.
     fn poll(&mut self, cx: &mut Poll) -> Update;
 
-    /// Draws the module at `size` points high, on a display with `scale` pixels to a point.
-    fn view(&self, size: f32, scale: f32) -> El;
+    fn view(&self, look: &Look) -> El;
+}
+
+/// How to draw a module.
+pub struct Look {
+    /// Height in points.
+    pub size: f32,
+    /// Pixels to a point on this display.
+    pub scale: f32,
+    pub font: Family,
 }
 
 pub struct Poll<'a> {

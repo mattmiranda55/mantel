@@ -3,11 +3,12 @@
 [modules]
 enabled = ["flip-clock", "date"]
 
-# Every module has these:
+# Every module can have these, and needs the first three:
 #   x, y     where it goes, in pixels or as part of the screen: 200 or "50%"
 #   size     its height, in pixels or as part of the screen's height
 #   anchor   which point of it sits at x and y: "center" unless you set it, or
 #            "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"
+#   font     a TTF or OTF file, like "~/fonts/Some-Font.ttf". Set it under [screen] for every module
 #   layer    a higher layer is drawn over a lower one: 0 unless you set it
 
 [flip-clock]

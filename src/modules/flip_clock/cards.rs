@@ -1,7 +1,7 @@
 //! Split-flap digits, drawn as images so that a flip needs no offscreen layers.
 
 use rune::{
-    Align, Color, El, Image, ImageCache, Live, Pixels, TextStyle, Tx, Waker, el, row, text,
+    Align, Color, El, Family, Image, ImageCache, Live, Pixels, TextStyle, Tx, Waker, el, row, text,
 };
 use std::cell::RefCell;
 use std::f32::consts::FRAC_PI_2;
@@ -113,10 +113,25 @@ pub fn corners(which: Half, h: f32) -> [f32; 4] {
     }
 }
 
+/// The largest style whose digits all fit on a card.
+pub fn digit_style(font: Family, w: f32, h: f32) -> TextStyle {
+    let style = TextStyle::new(h * 0.82, 600.0)
+        .features("'tnum' 1")
+        .family(font);
+    let widest = ('0'..='9')
+        .map(|ch| rune::text::measure(&ch.to_string(), &[], style, None).0)
+        .fold(0.0, f32::max);
+    let fits = (w * 0.9 / widest).min(1.0);
+    TextStyle {
+        size: style.size * fits,
+        ..style
+    }
+}
+
 /// A digit drawn as text in the middle of a card.
-pub fn glyph(ch: char, w: f32, h: f32) -> El {
+pub fn glyph(ch: char, style: TextStyle, w: f32, h: f32) -> El {
     text(ch.to_string())
-        .font(TextStyle::new(h * 0.82, 600.0).features("'tnum' 1"))
+        .font(style)
         .color(color(INK))
         .align(Align::Center)
         .align_y(Align::Center)
@@ -137,13 +152,16 @@ pub struct Faces(Rc<RefCell<Sheet>>);
 
 #[derive(Default)]
 struct Sheet {
-    /// Card size in points and display scale that the view last asked for.
-    wanted: Option<[f32; 3]>,
-    captured: Option<[f32; 3]>,
+    /// What the view last asked for.
+    wanted: Option<Cards>,
+    captured: Option<Cards>,
     capturing: bool,
     /// Top then bottom for each digit, 0 to 9.
     halves: Vec<Face>,
 }
+
+/// Card size in points, display scale and font.
+type Cards = ([f32; 3], Family);
 
 struct Face {
     picture: Image,
@@ -153,16 +171,17 @@ struct Face {
 
 impl Faces {
     /// The digits to capture, which the view has to include until `poll` has captured them.
-    pub fn sheet(&self, w: f32, h: f32, scale: f32) -> Option<El> {
+    pub fn sheet(&self, w: f32, h: f32, scale: f32, font: Family) -> Option<El> {
         let mut sheet = self.0.borrow_mut();
-        sheet.wanted = Some([w, h, scale]);
+        sheet.wanted = Some(([w, h, scale], font));
         if sheet.captured == sheet.wanted {
             return None;
         }
+        let style = digit_style(font, w, h);
         let digits = ('0'..='9').map(|ch| {
             el().size(w, h)
                 .fill(card_color(0.0))
-                .child(glyph(ch, w, h).absolute(0.0, 0.0))
+                .child(glyph(ch, style, w, h).absolute(0.0, 0.0))
         });
         // Far above any window: a capture ignores where its element is.
         Some(
@@ -180,7 +199,7 @@ impl Faces {
         if sheet.wanted.is_some() && sheet.captured == sheet.wanted {
             return false;
         }
-        if let (Some(size), false) = (sheet.wanted, sheet.capturing) {
+        if let (Some(cards), false) = (sheet.wanted, sheet.capturing) {
             sheet.capturing = true;
             let faces = self.clone();
             let cache = ImageCache::new(waker.clone());
@@ -194,13 +213,13 @@ impl Faces {
                 let decode = |(half, area): (Pixels, [u32; 4])| match half.to_png() {
                     Ok(png) => Face {
                         picture: cache.load(png),
-                        area: area.map(|pixels| pixels as f32 / size[2]),
+                        area: area.map(|pixels| pixels as f32 / cards.0[2]),
                     },
                     Err(e) => crate::fail(&format!("digits: {e}")),
                 };
                 let halves = cut(w, h, &rgba).into_iter().map(decode).collect();
                 sheet.halves = halves;
-                sheet.captured = Some(size);
+                sheet.captured = Some(cards);
                 sheet.capturing = false;
             });
         }
@@ -229,11 +248,21 @@ impl Faces {
 /// them, each with its area in its half of the card.
 fn cut(width: u32, height: u32, rgba: &[u8]) -> Vec<(Pixels, [u32; 4])> {
     let (w, h) = (width / 10, height / 2);
-    let pixel = |x: u32, y: u32| {
+    let raw = |x: u32, y: u32| {
         let start = ((y * width + x) * 4) as usize;
         &rgba[start..start + 4]
     };
-    let paper = pixel(0, 0);
+    let paper = raw(0, 0);
+    // Fonts place digits at different heights, so the hinge goes through the middle of the ink.
+    let inked = |&y: &u32| (0..width).any(|x| raw(x, y) != paper);
+    let top = (0..height).find(inked).unwrap_or(0);
+    let bottom = (0..height).rfind(inked).map_or(height, |y| y + 1);
+    let shift = (top + bottom) as i32 / 2 - h as i32;
+    let pixel = |x: u32, y: u32| {
+        y.checked_add_signed(shift)
+            .filter(|y| *y < height)
+            .map_or(paper, |y| raw(x, y))
+    };
     let mut halves = Vec::with_capacity(20);
     for digit in 0..10 {
         let column = |x: u32| digit * w + x;
@@ -328,9 +357,9 @@ mod tests {
 
     #[test]
     fn a_sheet_is_cut_down_to_the_ink_of_each_digit() {
-        // Cards of 4x6 pixels, each with one column of ink from row 1 to row 4.
+        // Cards of 4x6 pixels, each with one column of ink four rows high, one row too low.
         let (width, height) = (40, 6);
-        let ink = |x: u32, y: u32| x % 4 == 2 && (1..5).contains(&y);
+        let ink = |x: u32, y: u32| x % 4 == 2 && y >= 2;
         let rgba: Vec<u8> = (0..width * height)
             .map(|i| (i % width, i / width))
             .flat_map(|(x, y)| [if ink(x, y) { 100 + (x / 4) as u8 } else { 0 }, 0, 0, 255])

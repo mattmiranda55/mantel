@@ -2,7 +2,7 @@
 
 pub mod cards;
 
-use super::{Kind, Module, Poll, Update, Wake, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, settings};
 use cards::{Digit, Faces, Hinge};
 use jiff::Zoned;
 use rune::{El, row};
@@ -141,8 +141,8 @@ impl Module for FlipClock {
         }
     }
 
-    fn view(&self, size: f32, scale: f32) -> El {
-        let (w, h) = cards::card_size(size * SHAPE, size, scale);
+    fn view(&self, look: &Look) -> El {
+        let (w, h) = cards::card_size(look.size * SHAPE, look.size, look.scale);
         let pairs = self.digits.chunks(2).enumerate().map(|(p, pair)| {
             let digits = pair.iter().enumerate().map(|(i, digit)| {
                 let key = format!("d{p}{i}");
@@ -153,7 +153,7 @@ impl Module for FlipClock {
         row()
             .gap(w * 0.35)
             .children(pairs)
-            .children(self.faces.sheet(w, h, scale))
+            .children(self.faces.sheet(w, h, look.scale, look.font))
     }
 }
 

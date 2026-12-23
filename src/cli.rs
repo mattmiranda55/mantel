@@ -127,7 +127,7 @@ fn read(path: &Path) -> Result<String, String> {
 }
 
 fn check(path: &Path) -> Result<(), String> {
-    config::check(&read(path)?)
+    config::check(&read(path)?, path)
         .map(|_| ())
         .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))
 }

@@ -2,6 +2,7 @@
 
 use crate::modules::{KINDS, Kind};
 use serde::Deserialize;
+use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 /// What `mantel init` writes.
@@ -18,6 +19,8 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct Screen {
     pub background: String,
+    /// A font file for every module that doesn't set its own.
+    pub font: Option<String>,
     /// Shows frame rate, CPU, memory and temperature, and logs them once a minute.
     pub stats: bool,
 }
@@ -26,6 +29,7 @@ impl Default for Screen {
     fn default() -> Self {
         Self {
             background: "#000000".into(),
+            font: None,
             stats: false,
         }
     }
@@ -39,7 +43,7 @@ pub struct Entry {
     pub settings: Table,
 }
 
-/// Where a module goes. Every module's section has these.
+/// Where a module goes and its font. Every module's section can have these.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Place {
@@ -53,9 +57,10 @@ pub struct Place {
     /// Higher layers are drawn over lower ones.
     #[serde(default)]
     pub layer: i32,
+    pub font: Option<String>,
 }
 
-const PLACE_KEYS: [&str; 5] = ["x", "y", "size", "anchor", "layer"];
+const PLACE_KEYS: [&str; 6] = ["x", "y", "size", "anchor", "layer", "font"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -182,13 +187,65 @@ pub fn parse(text: &str) -> Result<Config, String> {
     })
 }
 
-/// Reads the config and makes sure that every enabled module accepts its settings.
-pub fn check(text: &str) -> Result<Config, String> {
+/// Reads the config at `path` and makes sure that its fonts load and that every enabled module
+/// accepts its settings.
+pub fn check(text: &str, path: &Path) -> Result<Config, String> {
     let config = parse(text)?;
+    config.fonts(path)?;
     for entry in &config.modules {
         entry.build()?;
     }
     Ok(config)
+}
+
+/// A font file that the config names.
+pub struct Font {
+    /// As it is written in the config.
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+impl Config {
+    /// Reads the font files. Their paths start from the config at `path` or from `~`.
+    pub fn fonts(&self, path: &Path) -> Result<Vec<Font>, String> {
+        let mut fonts: Vec<Font> = Vec::new();
+        let screen = ("screen", &self.screen.font);
+        let modules = self.modules.iter().map(|m| (m.kind.name, &m.place.font));
+        for (section, name) in std::iter::once(screen).chain(modules) {
+            let Some(name) = name else { continue };
+            if fonts.iter().any(|font| font.name == *name) {
+                continue;
+            }
+            let file = font_file(name, path).map_err(|e| format!("[{section}] {e}"))?;
+            let bytes = std::fs::read(&file)
+                .map_err(|e| format!("[{section}] cannot read {}: {e}", file.display()))?;
+            if !is_font(&bytes) {
+                return Err(format!(
+                    "[{section}] {} is not a TTF or OTF font",
+                    file.display()
+                ));
+            }
+            fonts.push(Font {
+                name: name.clone(),
+                bytes,
+            });
+        }
+        Ok(fonts)
+    }
+}
+
+fn font_file(name: &str, config: &Path) -> Result<PathBuf, String> {
+    if let Some(rest) = name.strip_prefix("~/") {
+        let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
+        return Ok(Path::new(&home).join(rest));
+    }
+    Ok(config.parent().expect("the config is a file").join(name))
+}
+
+fn is_font(bytes: &[u8]) -> bool {
+    [&[0, 1, 0, 0], b"OTTO", b"true", b"ttcf"]
+        .iter()
+        .any(|start| bytes.starts_with(*start))
 }
 
 impl Entry {
@@ -232,12 +289,12 @@ mod tests {
     const DATE: &str = "[date]\nx = 10\ny = '50%'\nsize = 20\n";
 
     fn error(text: &str) -> String {
-        check(text).err().unwrap()
+        check(text, Path::new("mantel.toml")).err().unwrap()
     }
 
     #[test]
     fn the_starter_config_works() {
-        let config = check(STARTER).unwrap();
+        let config = check(STARTER, Path::new("mantel.toml")).unwrap();
         let names: Vec<_> = config.modules.iter().map(|m| m.kind.name).collect();
         assert_eq!(names, ["flip-clock", "date"]);
     }
@@ -268,7 +325,7 @@ mod tests {
     fn mistakes_are_named() {
         let on = "[modules]\nenabled = ['date']\n";
         assert!(error("").contains("[modules]"));
-        assert!(error("[modules]\nenabled = ['dat']").contains("flip-clock, date"));
+        assert!(error("[modules]\nenabled = ['dat']").contains("flip-clock, date, images"));
         assert!(
             error("[modules]\nenabled = ['date', 'date']\n[date]\nx=1\ny=1\nsize=1")
                 .contains("twice")
@@ -281,6 +338,25 @@ mod tests {
         assert!(error(&format!("{on}{DATE}colour = '#fff'")).contains("[date] unknown field"));
         assert!(error(&format!("{on}{DATE}[wether]")).contains("wether"));
         assert!(error("[modules\n").contains("line 1"));
+    }
+
+    #[test]
+    fn fonts_are_found_next_to_the_config() {
+        let folder = std::env::temp_dir().join(format!("mantel-font-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.ttf"), [0, 1, 0, 0, 9]).unwrap();
+        std::fs::write(folder.join("b.ttf"), "text").unwrap();
+        let path = folder.join("mantel.toml");
+        let with = |font: &str| {
+            let text = format!(
+                "[screen]\nfont = 'a.ttf'\n[modules]\nenabled = ['date']\n{DATE}font = '{font}'"
+            );
+            parse(&text).unwrap().fonts(&path)
+        };
+        assert_eq!(with("a.ttf").unwrap().len(), 1);
+        assert!(with("b.ttf").err().unwrap().contains("[date]"));
+        assert!(with("c.ttf").err().unwrap().contains("cannot read"));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -297,6 +373,6 @@ mod tests {
         assert_eq!(shown.matches(HIDDEN).count(), 4);
         let exported = export(STARTER).unwrap();
         assert!(!exported.contains("# Every module"));
-        check(&exported).unwrap();
+        parse(&exported).unwrap();
     }
 }

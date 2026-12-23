@@ -1,18 +1,23 @@
 //! The window: places the enabled modules on it and reloads the config when it changes.
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
-use crate::modules::{Module, Poll, Wake};
+use crate::modules::{Look, Module, Poll, Wake};
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use rune::{
-    App, AppSpec, Color, Cursor, Cx, El, Key, KeyEvent, Live, TextStyle, Tx, Waker, el, text,
+    App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker, el,
+    text,
 };
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
+
+/// How long after a new layout to poll again, once modules know the size they are drawn at.
+const SETTLE_MS: i64 = 100;
 
 type Text = Result<String, String>;
 
@@ -26,9 +31,12 @@ struct State {
     screen: Screen,
     /// Lowest layer first.
     modules: Vec<Shown>,
+    /// Loaded font families by the name that the config gives them.
+    fonts: HashMap<String, Family>,
     /// Why the config on disk is not the one on screen.
     error: Option<String>,
-    last_text: Text,
+    /// The config from before the window opened, until the first poll shows it.
+    first_text: Option<Text>,
     edits: Option<Receiver<Text>>,
     waker: Option<Waker>,
     /// Changes unseen every frame while something moves. Rune skips a frame when nothing changes.
@@ -77,17 +85,18 @@ fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker.clone());
     let (send, receive) = channel();
     s.edits = Some(receive);
-    let (path, sent) = (s.path.clone(), s.last_text.clone());
+    let path = s.path.clone();
+    let sent = s.first_text.clone().expect("nothing has polled yet");
     std::thread::spawn(move || watch(&path, sent, &send, &waker));
 }
 
 /// Shows a config, or the reason that it can't be shown over the layout that is already there.
-fn load(s: &mut State, text: &Text) {
+fn load(s: &mut State, text: &Text, tx: &mut Tx) {
     let applied = text
         .as_ref()
         .map_err(Clone::clone)
         .and_then(|text| config::parse(text))
-        .and_then(|config| apply(s, config));
+        .and_then(|config| apply(s, config, tx));
     match &applied {
         Ok(()) => println!("showing {}", s.path.display()),
         Err(e) => eprintln!("mantel: {e}"),
@@ -95,7 +104,19 @@ fn load(s: &mut State, text: &Text) {
     s.error = applied.err();
 }
 
-fn apply(s: &mut State, config: Config) -> Result<(), String> {
+fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
+    for font in config.fonts(&s.path)? {
+        if let std::collections::hash_map::Entry::Vacant(new) = s.fonts.entry(font.name) {
+            let families = tx.add_font(font.bytes);
+            let family = families
+                .into_iter()
+                .next()
+                .ok_or(format!("{} is not a font that works here", new.key()))?;
+            // Rune wants names that live forever. There is one for each font file.
+            new.insert(Family::Named(family.leak()));
+        }
+    }
+
     // A module whose settings are the same keeps running, even if it moves.
     let same = |old: &Shown, new: &Entry| {
         old.entry.kind.name == new.kind.name && old.entry.settings == new.settings
@@ -129,14 +150,17 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     tx.instant();
     let mut changed = false;
     let edits = s.edits.as_ref().expect("setup runs before the first poll");
-    if let Some(text) = edits.try_iter().last() {
-        load(s, &text);
+    let edit = edits.try_iter().last().or(s.first_text.take());
+    let loaded = edit.is_some();
+    if let Some(text) = edit {
+        load(s, &text, tx);
         changed = true;
     }
 
     let now = jiff::Zoned::now();
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
-    let mut wake = None;
+    let settled = now.timestamp().as_millisecond() + SETTLE_MS;
+    let mut wake = loaded.then_some(Wake::At(settled));
     for shown in &mut s.modules {
         let update = shown.module.poll(&mut Poll {
             now: &now,
@@ -240,7 +264,15 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let scale = cx.env().scale;
     let modules = s.modules.iter().map(|shown| {
         let at = &shown.entry.place;
-        let module = shown.module.view(at.size.of(h), scale);
+        let module = shown.module.view(&Look {
+            size: at.size.of(h),
+            scale,
+            font: at
+                .font
+                .as_ref()
+                .or(s.screen.font.as_ref())
+                .map_or(Family::Sans, |name| s.fonts[name]),
+        });
         place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.kind.name)
     });
     let mut page = el()
@@ -296,12 +328,13 @@ pub fn run(path: PathBuf, fullscreen: bool) {
     let mut minute_sampler = Sampler::default();
     minute_sampler.sample();
     let text = read(&path);
-    let mut state = State {
+    let state = State {
         path,
         screen: Screen::default(),
         modules: Vec::new(),
         error: None,
-        last_text: text.clone(),
+        fonts: HashMap::new(),
+        first_text: Some(text),
         edits: None,
         waker: None,
         tick: Live::new(Color::TRANSPARENT),
@@ -318,7 +351,6 @@ pub fn run(path: PathBuf, fullscreen: bool) {
             started: Instant::now(),
         },
     };
-    load(&mut state, &text);
     let mut spec = AppSpec::without_init("mantel", (1280.0, 720.0), view);
     spec.setup = Some(setup);
     spec.poll = Some(poll);
@@ -342,7 +374,8 @@ mod tests {
             screen: Screen::default(),
             modules: Vec::new(),
             error: None,
-            last_text: Ok(String::new()),
+            fonts: HashMap::new(),
+            first_text: None,
             edits: None,
             waker: None,
             tick: Live::new(Color::TRANSPARENT),
@@ -372,27 +405,31 @@ mod tests {
     #[test]
     fn a_bad_edit_keeps_the_layout() {
         let mut s = state();
-        load(&mut s, &date("x = 1\ny = 1\nsize = 9"));
+        load(&mut s, &date("x = 1\ny = 1\nsize = 9"), &mut Tx::default());
         assert_eq!((s.modules.len(), &s.error), (1, &None));
         for bad in [
             date("x = 1"),
             date("x = 1\ny = 1\nsize = 9\ncolor = 'no'"),
             Err("gone".into()),
         ] {
-            load(&mut s, &bad);
+            load(&mut s, &bad, &mut Tx::default());
             assert_eq!(s.modules.len(), 1);
             assert!(s.error.is_some());
         }
-        load(&mut s, &date("x = 2\ny = 1\nsize = 9"));
+        load(&mut s, &date("x = 2\ny = 1\nsize = 9"), &mut Tx::default());
         assert_eq!(s.error, None);
     }
 
     #[test]
     fn moving_a_module_does_not_restart_it() {
         let mut s = state();
-        load(&mut s, &date("x = 1\ny = 1\nsize = 9"));
+        load(&mut s, &date("x = 1\ny = 1\nsize = 9"), &mut Tx::default());
         let before = address(&s);
-        load(&mut s, &date("x = 500\ny = 1\nsize = 9"));
+        load(
+            &mut s,
+            &date("x = 500\ny = 1\nsize = 9"),
+            &mut Tx::default(),
+        );
         assert!(std::ptr::addr_eq(before, address(&s)));
         assert_eq!(s.modules[0].entry.place.x.of(0.0), 500.0);
     }

@@ -2,7 +2,9 @@
 
 use crate::modules::flip_clock::cards::{self, Digit, Faces, Half, Hinge};
 use crate::stats::Meter;
-use rune::{App, AppSpec, Color, Cursor, Cx, El, Live, TextStyle, Tx, Waker, col, el, row, text};
+use rune::{
+    App, AppSpec, Color, Cursor, Cx, El, Family, Live, TextStyle, Tx, Waker, col, el, row, text,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -110,7 +112,10 @@ fn turning(s: &State, shaded: bool, w: f32, h: f32) -> El {
         el().size(w, h / 2.0)
             .fill(cards::card_color(0.0))
             .clip_corners(cards::corners(which, h))
-            .child(cards::glyph(ch, w, h).absolute(0.0, text_y))
+            .child(
+                cards::glyph(ch, cards::digit_style(Family::Sans, w, h), w, h)
+                    .absolute(0.0, text_y),
+            )
             .key(format!("turn-{ch}"))
             .absolute(0.0, y)
             .origin(0.5, hinge_y)
@@ -170,7 +175,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .color(Color::WHITE),
         )
         .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick))
-        .children(s.faces.sheet(card_w, card_h, scale));
+        .children(s.faces.sheet(card_w, card_h, scale, Family::Sans));
     if case == Case::Floor {
         page = page.child(
             el().absolute(h * 0.04, h * 0.04)
