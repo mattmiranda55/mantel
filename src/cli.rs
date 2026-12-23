@@ -1,0 +1,264 @@
+//! The commands.
+
+use crate::{bench, config, dashboard, service};
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+const HELP: &str = "\
+An always-on dashboard.
+
+Usage: mantel <command>
+
+  init            write a starter config to ~/.config/mantel.toml
+  start           run the dashboard now and at every login
+  stop            stop it until the next login
+  reload          check the config, then restart the dashboard
+  status          show whether it is running
+  logs [-f]       show its messages, and with -f keep showing new ones
+  check           look for mistakes in the config
+  config export   print the config without links, keys or locations
+  uninstall       remove the service and this program, and keep the config
+
+  run             open the dashboard from this terminal
+  bench           time several ways of drawing a flip (about 45 seconds)
+
+Options:
+  --config FILE   use this config, for check, config export and run
+  --windowed      open in a window, for run and bench
+
+The dashboard rereads its config whenever you save it. Esc or q closes it.";
+
+#[derive(Debug, PartialEq)]
+enum Command {
+    Help,
+    Version,
+    Init,
+    Start,
+    Stop,
+    Reload,
+    Status,
+    Logs {
+        follow: bool,
+    },
+    Check {
+        config: Option<PathBuf>,
+    },
+    Export {
+        config: Option<PathBuf>,
+    },
+    Uninstall,
+    Run {
+        config: Option<PathBuf>,
+        windowed: bool,
+    },
+    Bench {
+        windowed: bool,
+    },
+}
+
+fn parse(args: &[String]) -> Result<Command, String> {
+    let mut words = Vec::new();
+    let (mut config, mut windowed, mut follow) = (None, false, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config" => config = Some(args.next().ok_or("--config needs a file")?.into()),
+            "--windowed" => windowed = true,
+            "-f" | "--follow" => follow = true,
+            word => words.push(word),
+        }
+    }
+    let (command, used) = match words[..] {
+        [] | ["help" | "--help" | "-h"] => (Command::Help, [false; 3]),
+        ["--version" | "-V"] => (Command::Version, [false; 3]),
+        ["init"] => (Command::Init, [false; 3]),
+        ["start"] => (Command::Start, [false; 3]),
+        ["stop"] => (Command::Stop, [false; 3]),
+        ["reload"] => (Command::Reload, [false; 3]),
+        ["status"] => (Command::Status, [false; 3]),
+        ["uninstall"] => (Command::Uninstall, [false; 3]),
+        ["logs"] => (Command::Logs { follow }, [false, false, true]),
+        ["check"] => {
+            let config = config.clone();
+            (Command::Check { config }, [true, false, false])
+        }
+        ["config", "export"] => {
+            let config = config.clone();
+            (Command::Export { config }, [true, false, false])
+        }
+        ["run"] => {
+            let config = config.clone();
+            (Command::Run { config, windowed }, [true, true, false])
+        }
+        ["bench"] => (Command::Bench { windowed }, [false, true, false]),
+        _ => return Err(format!("there is no command {:?}", words.join(" "))),
+    };
+    let given = [
+        ("--config", config.is_some()),
+        ("--windowed", windowed),
+        ("-f", follow),
+    ];
+    for ((option, given), used) in given.into_iter().zip(used) {
+        if given && !used {
+            return Err(format!("{option} does nothing here"));
+        }
+    }
+    Ok(command)
+}
+
+fn home() -> Result<PathBuf, String> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or("HOME is not set".into())
+}
+
+fn default_config() -> Result<PathBuf, String> {
+    Ok(home()?.join(".config/mantel.toml"))
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => format!(
+            "there is no config at {}. Run `mantel init` to make one",
+            path.display()
+        ),
+        _ => format!("cannot read {}: {e}", path.display()),
+    })
+}
+
+fn check(path: &Path) -> Result<(), String> {
+    config::check(&read(path)?)
+        .map(|_| ())
+        .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))
+}
+
+fn init(path: &Path) -> Result<(), String> {
+    let cannot = |e: std::io::Error| match e.kind() {
+        ErrorKind::AlreadyExists => format!("{} is already there", path.display()),
+        _ => format!("cannot write {}: {e}", path.display()),
+    };
+    std::fs::create_dir_all(path.parent().expect("the config is in a folder")).map_err(cannot)?;
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    // It can hold keys and private links.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path).map_err(cannot)?;
+    file.write_all(config::STARTER.as_bytes()).map_err(cannot)
+}
+
+pub fn main(args: &[String]) -> Result<(), String> {
+    let command = parse(args).map_err(|e| format!("{e}. Run `mantel help` to see the commands"))?;
+    let or_default = |path: Option<PathBuf>| path.map_or_else(default_config, Ok);
+    match command {
+        Command::Help => println!("{HELP}"),
+        Command::Version => println!("mantel {}", env!("CARGO_PKG_VERSION")),
+        Command::Init => {
+            let path = default_config()?;
+            init(&path)?;
+            println!("Wrote {}. Run `mantel start` to show it.", path.display());
+        }
+        Command::Start => {
+            check(&default_config()?)?;
+            service::start(&home()?)?;
+            println!("Started. It will also start at login.");
+        }
+        Command::Stop => {
+            service::stop()?;
+            println!("Stopped until the next login.");
+        }
+        Command::Reload => {
+            check(&default_config()?)?;
+            service::restart()?;
+            println!("Restarted.");
+        }
+        Command::Status => service::status()?,
+        Command::Logs { follow } => service::logs(follow)?,
+        Command::Check { config } => {
+            let path = or_default(config)?;
+            check(&path)?;
+            println!("{} has no mistakes.", path.display());
+        }
+        Command::Export { config } => print!("{}", config::export(&read(&or_default(config)?)?)?),
+        Command::Uninstall => {
+            service::uninstall(&home()?)?;
+            println!(
+                "Removed. Your config is still at {}.",
+                default_config()?.display()
+            );
+        }
+        Command::Run { config, windowed } => {
+            needs_desktop()?;
+            dashboard::run(or_default(config)?, !windowed);
+        }
+        Command::Bench { windowed } => {
+            needs_desktop()?;
+            bench::run(!windowed);
+        }
+    }
+    Ok(())
+}
+
+fn needs_desktop() -> Result<(), String> {
+    let set = |name| std::env::var_os(name).is_some();
+    if cfg!(target_os = "linux") && !set("WAYLAND_DISPLAY") && !set("DISPLAY") {
+        return Err("no desktop is running: WAYLAND_DISPLAY and DISPLAY are not set".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn command(line: &str) -> Result<Command, String> {
+        parse(
+            &line
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn commands_parse() {
+        assert_eq!(command(""), Ok(Command::Help));
+        assert_eq!(command("logs -f"), Ok(Command::Logs { follow: true }));
+        let config = Some("a.toml".into());
+        assert_eq!(
+            command("config export --config a.toml"),
+            Ok(Command::Export { config })
+        );
+        let config = Some("a.toml".into());
+        let run = Command::Run {
+            config,
+            windowed: true,
+        };
+        assert_eq!(command("run --windowed --config a.toml"), Ok(run));
+        for bad in [
+            "nope",
+            "config",
+            "start now",
+            "check --config",
+            "start --windowed",
+            "--nope",
+        ] {
+            assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn init_never_overwrites_and_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("mantel-init-{}", std::process::id()));
+        let path = folder.join("mantel.toml");
+        init(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        std::fs::write(&path, "mine").unwrap();
+        assert!(init(&path).unwrap_err().contains("already there"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}

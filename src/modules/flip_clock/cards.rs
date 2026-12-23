@@ -143,8 +143,6 @@ struct Sheet {
     capturing: bool,
     /// Top then bottom for each digit, 0 to 9.
     halves: Vec<Face>,
-    cache: Option<ImageCache>,
-    waker: Option<Waker>,
 }
 
 struct Face {
@@ -154,12 +152,6 @@ struct Face {
 }
 
 impl Faces {
-    pub fn setup(&self, waker: Waker) {
-        let mut sheet = self.0.borrow_mut();
-        sheet.cache = Some(ImageCache::new(waker.clone()));
-        sheet.waker = Some(waker);
-    }
-
     /// The digits to capture, which the view has to include until `poll` has captured them.
     pub fn sheet(&self, w: f32, h: f32, scale: f32) -> Option<El> {
         let mut sheet = self.0.borrow_mut();
@@ -172,18 +164,18 @@ impl Faces {
                 .fill(card_color(0.0))
                 .child(glyph(ch, w, h).absolute(0.0, 0.0))
         });
-        // Fully above the window: a capture ignores where its element is.
+        // Far above any window: a capture ignores where its element is.
         Some(
             row()
                 .key(SHEET)
-                .absolute(0.0, -2.0 * h)
+                .absolute(0.0, -10_000.0)
                 .size(w * 10.0, h)
                 .children(digits),
         )
     }
 
     /// Captures the sheet if the card size changed. Returns whether it is still waiting for one.
-    pub fn poll(&self, tx: &mut Tx) -> bool {
+    pub fn poll(&self, tx: &mut Tx, waker: &Waker) -> bool {
         let mut sheet = self.0.borrow_mut();
         if sheet.wanted.is_some() && sheet.captured == sheet.wanted {
             return false;
@@ -191,16 +183,13 @@ impl Faces {
         if let (Some(size), false) = (sheet.wanted, sheet.capturing) {
             sheet.capturing = true;
             let faces = self.clone();
+            let cache = ImageCache::new(waker.clone());
             tx.capture_subtree_erased(SHEET, move |_, result, _| {
                 let picture = result.unwrap_or_else(|e| crate::fail(&format!("digits: {e}")));
                 let Some((w, h, rgba)) = picture.to_rgba() else {
                     crate::fail("digits: the capture has no pixels");
                 };
                 let mut sheet = faces.0.borrow_mut();
-                let cache = sheet
-                    .cache
-                    .as_ref()
-                    .expect("setup runs before the first poll");
                 // Rune draws decoded images with a much cheaper shader than raw pixels.
                 let decode = |(half, area): (Pixels, [u32; 4])| match half.to_png() {
                     Ok(png) => Face {
@@ -216,11 +205,7 @@ impl Faces {
             });
         }
         // Rune looks for a finished capture on this wake, but not on a timer.
-        let wake = sheet
-            .waker
-            .as_ref()
-            .expect("setup runs before the first poll");
-        wake();
+        waker();
         true
     }
 

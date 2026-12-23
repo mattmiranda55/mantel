@@ -3,12 +3,36 @@
 A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-This is an early hardware test, not the dashboard yet. It shows a fullscreen flip clock and an
-image, and reports frame rate, CPU, memory and temperature.
+It is at an early stage: there is a flip clock and a date, and no release to install yet.
 
 ```sh
-cargo run --release
+cargo build --release
+target/release/mantel init    # writes ~/.config/mantel.toml
+target/release/mantel run     # Esc or q closes it
 ```
 
-Esc or q quits, s toggles the stats line. `cargo run --release -- --help` lists the options.
-One line of stats a minute is appended to `mantel-test.log`.
+`mantel start` runs it as a systemd user service instead, now and at every login. `mantel help` lists
+the other commands.
+
+## Config
+
+List the modules you want, then give each one a section:
+
+```toml
+[modules]
+enabled = ["flip-clock", "date"]
+
+[flip-clock]
+x = "50%"
+y = "44%"
+size = "36%"
+
+[date]
+x = "50%"
+y = "69%"
+size = "4%"
+format = "%A, %B %-d"
+```
+
+Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and
+keeps the last layout that worked.

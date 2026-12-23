@@ -1,0 +1,25 @@
+# Mantel reads this file again whenever you save it.
+
+[modules]
+enabled = ["flip-clock", "date"]
+
+# Every module has these:
+#   x, y     where it goes, in pixels or as part of the screen: 200 or "50%"
+#   size     its height, in pixels or as part of the screen's height
+#   anchor   which point of it sits at x and y: "center" unless you set it, or
+#            "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"
+#   layer    a higher layer is drawn over a lower one: 0 unless you set it
+
+[flip-clock]
+x = "50%"
+y = "44%"
+size = "36%"
+hours = 12
+seconds = false
+
+[date]
+x = "50%"
+y = "69%"
+size = "4%"
+format = "%A, %B %-d  ·  %p"
+color = "#999999"

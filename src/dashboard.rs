@@ -1,0 +1,399 @@
+//! The window: places the enabled modules on it and reloads the config when it changes.
+
+use crate::config::{self, Anchor, Config, Entry, Screen};
+use crate::modules::{Module, Poll, Wake};
+use crate::stats::{Flip, Meter, Sampler, Usage};
+use rune::{
+    App, AppSpec, Color, Cursor, Cx, El, Key, KeyEvent, Live, TextStyle, Tx, Waker, el, text,
+};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+
+type Text = Result<String, String>;
+
+struct Shown {
+    entry: Entry,
+    module: Box<dyn Module>,
+}
+
+struct State {
+    path: PathBuf,
+    screen: Screen,
+    /// Lowest layer first.
+    modules: Vec<Shown>,
+    /// Why the config on disk is not the one on screen.
+    error: Option<String>,
+    last_text: Text,
+    edits: Option<Receiver<Text>>,
+    waker: Option<Waker>,
+    /// Changes unseen every frame while something moves. Rune skips a frame when nothing changes.
+    tick: Live<Color>,
+    stats: Stats,
+}
+
+struct Stats {
+    /// What is drawing, as the last frame reported it.
+    gpu: RefCell<String>,
+    meter: Rc<RefCell<Meter>>,
+    animating: bool,
+    sampler: Sampler,
+    usage: Usage,
+    last: Option<Flip>,
+    minute_sampler: Sampler,
+    /// Lowest frame rate and longest gap since the last log line.
+    minute_worst: Option<Flip>,
+    logged_at: Instant,
+    started: Instant,
+}
+
+fn read(path: &Path) -> Text {
+    std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Sends the config each time it changes. Editors replace a file in steps, so it has to read the
+/// same twice first.
+fn watch(path: &Path, mut sent: Text, edits: &Sender<Text>, waker: &Waker) {
+    let mut before = sent.clone();
+    loop {
+        std::thread::sleep(LOOK_EVERY);
+        let now = read(path);
+        if now == before && now != sent {
+            sent = now.clone();
+            if edits.send(now.clone()).is_err() {
+                return;
+            }
+            waker();
+        }
+        before = now;
+    }
+}
+
+fn setup(s: &mut State, waker: Waker) {
+    s.waker = Some(waker.clone());
+    let (send, receive) = channel();
+    s.edits = Some(receive);
+    let (path, sent) = (s.path.clone(), s.last_text.clone());
+    std::thread::spawn(move || watch(&path, sent, &send, &waker));
+}
+
+/// Shows a config, or the reason that it can't be shown over the layout that is already there.
+fn load(s: &mut State, text: &Text) {
+    let applied = text
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(|text| config::parse(text))
+        .and_then(|config| apply(s, config));
+    match &applied {
+        Ok(()) => println!("showing {}", s.path.display()),
+        Err(e) => eprintln!("mantel: {e}"),
+    }
+    s.error = applied.err();
+}
+
+fn apply(s: &mut State, config: Config) -> Result<(), String> {
+    // A module whose settings are the same keeps running, even if it moves.
+    let same = |old: &Shown, new: &Entry| {
+        old.entry.kind.name == new.kind.name && old.entry.settings == new.settings
+    };
+    let mut built = Vec::new();
+    for entry in config.modules {
+        let running = s.modules.iter().any(|old| same(old, &entry));
+        let module = if running { None } else { Some(entry.build()?) };
+        built.push((entry, module));
+    }
+    let mut old = std::mem::take(&mut s.modules);
+    s.modules = built
+        .into_iter()
+        .map(|(entry, module)| {
+            let module = module.unwrap_or_else(|| {
+                let index = old
+                    .iter()
+                    .position(|old| same(old, &entry))
+                    .expect("modules are enabled once, and this one was running");
+                old.swap_remove(index).module
+            });
+            Shown { entry, module }
+        })
+        .collect();
+    s.modules.sort_by_key(|shown| shown.entry.place.layer);
+    s.screen = config.screen;
+    Ok(())
+}
+
+fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    tx.instant();
+    let mut changed = false;
+    let edits = s.edits.as_ref().expect("setup runs before the first poll");
+    if let Some(text) = edits.try_iter().last() {
+        load(s, &text);
+        changed = true;
+    }
+
+    let now = jiff::Zoned::now();
+    let waker = s.waker.as_ref().expect("setup runs before the first poll");
+    let mut wake = None;
+    for shown in &mut s.modules {
+        let update = shown.module.poll(&mut Poll {
+            now: &now,
+            clock,
+            tx,
+            waker,
+        });
+        changed |= update.changed;
+        wake = Some(wake.map_or(update.wake, |soonest: Wake| soonest.min(update.wake)));
+    }
+
+    let animating = wake == Some(Wake::Animating);
+    if s.stats.animating && !animating {
+        s.stats.finish(s.screen.stats);
+        changed |= s.screen.stats;
+    }
+    s.stats.animating = animating;
+    match wake {
+        Some(Wake::At(ms)) => tx.wake_at_unix(ms),
+        Some(Wake::Animating | Wake::WarmingUp) => {
+            if animating {
+                s.stats.meter.borrow_mut().start_once();
+            }
+            s.tick
+                .set(background(&s.screen).alpha(0.5 + (clock % 1.0) as f32 / 2.0));
+            tx.wake_after(Duration::ZERO);
+        }
+        None => {}
+    }
+    changed
+}
+
+impl Stats {
+    fn finish(&mut self, wanted: bool) {
+        self.last = self.meter.borrow_mut().finish();
+        if !wanted {
+            return;
+        }
+        if let Some(flip) = self.last {
+            let worst = self.minute_worst.get_or_insert(flip);
+            worst.fps = worst.fps.min(flip.fps);
+            worst.worst_ms = worst.worst_ms.max(flip.worst_ms);
+        }
+        self.usage = self.sampler.sample();
+        if self.logged_at.elapsed() >= Duration::from_secs(59) {
+            self.logged_at = Instant::now();
+            println!(
+                "up={}s {} gpu={}",
+                self.started.elapsed().as_secs(),
+                describe(self.minute_worst.take(), self.minute_sampler.sample()),
+                self.gpu.borrow()
+            );
+        }
+    }
+}
+
+fn describe(flip: Option<Flip>, usage: Usage) -> String {
+    let show = |v: Option<f64>, unit: &str| v.map_or("-".into(), |v| format!("{v:.1}{unit}"));
+    format!(
+        "fps={} worst_frame={} cpu={} mem={} temp={}",
+        show(flip.map(|f| f.fps), ""),
+        show(flip.map(|f| f.worst_ms), "ms"),
+        show(usage.cpu, "%"),
+        show(usage.rss_mb, "MB"),
+        show(usage.temp_c, "C"),
+    )
+}
+
+fn on_key(_: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    match &key.key {
+        Key::Escape => tx.quit(),
+        Key::Text(t) if t == "q" => tx.quit(),
+        _ => return false,
+    }
+    true
+}
+
+fn background(screen: &Screen) -> Color {
+    rune::color::hex(&screen.background).expect("the config was checked")
+}
+
+/// Puts a module's anchor at a point, by letting it spill out of an empty box there.
+fn place(module: El, x: f32, y: f32, anchor: Anchor) -> El {
+    use Anchor::*;
+    let point = el().absolute(x, y).size(0.0, 0.0);
+    let point = match anchor {
+        TopLeft | Left | BottomLeft => point.justify_start(),
+        Top | Center | Bottom => point.justify_center(),
+        TopRight | Right | BottomRight => point.justify_end(),
+    };
+    let point = match anchor {
+        TopLeft | Top | TopRight => point.items_start(),
+        Left | Center | Right => point.items_center(),
+        BottomLeft | Bottom | BottomRight => point.items_end(),
+    };
+    point.child(module)
+}
+
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let (w, h) = cx.window_size();
+    let scale = cx.env().scale;
+    let modules = s.modules.iter().map(|shown| {
+        let at = &shown.entry.place;
+        let module = shown.module.view(at.size.of(h), scale);
+        place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.kind.name)
+    });
+    let mut page = el()
+        .w_full()
+        .h_full()
+        .fill(background(&s.screen))
+        .hit()
+        .cursor(Cursor::Hidden)
+        .children(modules)
+        .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick));
+
+    if s.screen.stats {
+        let gpu = cx
+            .gpu_adapter_info()
+            .map_or("CPU rendering, no GPU".into(), |a| {
+                format!("{} ({:?}, {})", a.name, a.device_type, a.driver_info)
+            });
+        let line = format!(
+            "{gpu}  {:.0}x{:.0}  {}",
+            w * scale,
+            h * scale,
+            describe(s.stats.last, s.stats.usage)
+        );
+        s.stats.gpu.replace(gpu);
+        page = page.child(
+            text(line)
+                .font(TextStyle::new((h * 0.017).max(11.0), 400.0))
+                .color(Color::WHITE.alpha(0.6))
+                .absolute(h * 0.04, h * 0.95),
+        );
+    }
+    if let Some(error) = &s.error {
+        let message = format!("{}\n\n{error}", s.path.display());
+        page = page.child(
+            el().absolute(h * 0.04, h * 0.04)
+                .padding(h * 0.02)
+                .radius(h * 0.01)
+                .fill(Color::srgb_u8(0x7f, 0x1d, 0x1d))
+                .child(
+                    text(message)
+                        .nowrap()
+                        .font(TextStyle::new((h * 0.022).max(13.0), 500.0))
+                        .color(Color::WHITE),
+                ),
+        );
+    }
+    page
+}
+
+pub fn run(path: PathBuf, fullscreen: bool) {
+    let meter = Rc::new(RefCell::new(Meter::default()));
+    let (drawn, presented) = (meter.clone(), meter.clone());
+    let mut minute_sampler = Sampler::default();
+    minute_sampler.sample();
+    let text = read(&path);
+    let mut state = State {
+        path,
+        screen: Screen::default(),
+        modules: Vec::new(),
+        error: None,
+        last_text: text.clone(),
+        edits: None,
+        waker: None,
+        tick: Live::new(Color::TRANSPARENT),
+        stats: Stats {
+            gpu: RefCell::default(),
+            meter,
+            animating: false,
+            sampler: Sampler::default(),
+            usage: Usage::default(),
+            last: None,
+            minute_sampler,
+            minute_worst: None,
+            logged_at: Instant::now(),
+            started: Instant::now(),
+        },
+    };
+    load(&mut state, &text);
+    let mut spec = AppSpec::without_init("mantel", (1280.0, 720.0), view);
+    spec.setup = Some(setup);
+    spec.poll = Some(poll);
+    spec.on_key = Some(on_key);
+    App::new_with(spec, move || state)
+        .full_screen(fullscreen)
+        // The page covers it all, but Rune clears a transparent window far more cheaply.
+        .transparent(true)
+        .on_frame_drawn(move |_| drawn.borrow_mut().drawn(Instant::now()))
+        .on_frame_presented(move |f| presented.borrow_mut().presented(f.presented_at()))
+        .run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> State {
+        State {
+            path: "mantel.toml".into(),
+            screen: Screen::default(),
+            modules: Vec::new(),
+            error: None,
+            last_text: Ok(String::new()),
+            edits: None,
+            waker: None,
+            tick: Live::new(Color::TRANSPARENT),
+            stats: Stats {
+                gpu: RefCell::default(),
+                meter: Rc::default(),
+                animating: false,
+                sampler: Sampler::default(),
+                usage: Usage::default(),
+                last: None,
+                minute_sampler: Sampler::default(),
+                minute_worst: None,
+                logged_at: Instant::now(),
+                started: Instant::now(),
+            },
+        }
+    }
+
+    fn date(settings: &str) -> Text {
+        Ok(format!("[modules]\nenabled = ['date']\n[date]\n{settings}"))
+    }
+
+    fn address(s: &State) -> *const dyn Module {
+        &*s.modules[0].module
+    }
+
+    #[test]
+    fn a_bad_edit_keeps_the_layout() {
+        let mut s = state();
+        load(&mut s, &date("x = 1\ny = 1\nsize = 9"));
+        assert_eq!((s.modules.len(), &s.error), (1, &None));
+        for bad in [
+            date("x = 1"),
+            date("x = 1\ny = 1\nsize = 9\ncolor = 'no'"),
+            Err("gone".into()),
+        ] {
+            load(&mut s, &bad);
+            assert_eq!(s.modules.len(), 1);
+            assert!(s.error.is_some());
+        }
+        load(&mut s, &date("x = 2\ny = 1\nsize = 9"));
+        assert_eq!(s.error, None);
+    }
+
+    #[test]
+    fn moving_a_module_does_not_restart_it() {
+        let mut s = state();
+        load(&mut s, &date("x = 1\ny = 1\nsize = 9"));
+        let before = address(&s);
+        load(&mut s, &date("x = 500\ny = 1\nsize = 9"));
+        assert!(std::ptr::addr_eq(before, address(&s)));
+        assert_eq!(s.modules[0].entry.place.x.of(0.0), 500.0);
+    }
+}

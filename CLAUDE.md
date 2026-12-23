@@ -4,8 +4,8 @@ An always-on dashboard for a Raspberry Pi and a monitor, meant to replace MagicM
 want a smart display rather than a mirror. Rust, with [Rune](https://github.com/anomalyco/rune) for
 the UI. Built for the owner first, with a public release planned.
 
-**Status:** the hardware test is done and Rune is the confirmed choice. The dashboard itself
-(config, sources, widgets, CLI) has not been started.
+**Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
+far are `flip-clock` and `date`. `update`, multiple pages and `install.sh` are not built yet.
 
 ## Why it exists
 
@@ -24,29 +24,41 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy with URLs, keys and location removed.
 - **Live reload:** a bad edit shows the error and keeps the last working layout.
-- **Free placement:** every widget has a position, size and layer, in px or %. Multiple pages.
-- **Sources and widgets are separate.** A source fetches data, and a widget shows any part of it.
-  - Built-in sources: time, weather, RSS, ICS calendars, sports.
-  - Script sources: any program that prints JSON, run on an interval.
-  - Widgets: text, image/icon, list, shape, flip clock. Presets such as a scoreboard are built from
-    these.
+- **Free placement:** every module has a position, size, anchor and layer, in px or %. Multiple pages.
+- **Everything on screen is a module.** Each has a folder in `src/modules/` and its own section in the
+  config. `[modules] enabled` lists the ones that are on, and a section can stay while its module is
+  off.
+  - To come: weather, RSS, ICS calendars, sports, and one that shows the output of any script.
+  - Let the user pick which parts of a module to show.
 - **Install:** `curl -fsSL https://<site>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
   The script lives in this repo and the site serves it. No `.deb` and no apt repo.
-- Keep the UI layer separate from config and sources, so that Rune could be replaced.
+- Keep fetching data separate from drawing it, so that Rune could be replaced.
 
 ```toml
-[sources.weather]
-run = "weather.py"
-every = "10m"
+[modules]
+enabled = ["flip-clock", "date"]
 
-[[widgets]]
-type = "text"
-bind = "{weather.temp}°"
-x = "70%"
-y = 40
-size = 96
+[flip-clock]
+x = "50%"
+y = "44%"
+size = "36%"
+hours = 12
 ```
+
+`src/starter.toml` is what `init` writes, and explains the settings that every module shares.
+
+### Adding a module
+
+1. Make `src/modules/<name>/mod.rs` with a `Settings` struct (`deny_unknown_fields`), a `build`
+   function and a `KIND`. `date` is the shortest example.
+2. List its `KIND` in `KINDS` in `src/modules/mod.rs`.
+3. Put settings such as keys and locations in `KIND.private`, so that `config export` hides them. Links
+   are always hidden.
+
+The dashboard takes `x`, `y`, `size`, `anchor` and `layer` out of the section, so a module only sees
+its own settings. `poll` returns when it next has to run. A module keeps running through a reload
+unless its own settings change.
 
 The owner's setup to reproduce first: flip clock (HH:MM, 12-hour, no seconds) with the date, current
 weather and a 3-day forecast (weather.gov, imperial), an RSS headline ticker, scores for chosen
@@ -60,7 +72,7 @@ teams, and upcoming events from ICS calendars. Ask the owner for the actual valu
 
 Pi 4, 64-bit Raspberry Pi OS desktop (Wayland, `wayland-0`), 1920x1080 monitor, no touchscreen.
 
-Measured on it with `--bench`:
+Measured on it with `mantel bench`:
 
 | Case | fps | |
 |---|---|---|
@@ -83,10 +95,11 @@ What it took to reach 60 fps:
   still has to paint its own background.
 - **Warm up before an animation that starts from rest.** Rune releases its GPU pictures while nothing
   moves, then redraws the whole screen for about six slow frames. New images also cost a frame. The
-  clock puts each flip on screen half a second early and holds it still (`WARM_UP_MS` in `main.rs`).
+  clock puts each flip on screen half a second early and holds it still (`WARM_UP_MS` in
+  `flip_clock/mod.rs`). Return `Wake::WarmingUp` for this.
 - **Don't let anything reach zero height or opacity during an animation.** Rune drops it from the draw
   list, which redraws a much bigger area when it goes and when it comes back.
-- **Check the real clock as well as `--bench`.** The bench never rests, so it missed the warm-up problem.
+- **Check the real clock as well as the bench.** The bench never rests, so it missed the warm-up problem.
 - **Wait for `capture_subtree` with the app's `Waker`.** With `tx.wake_after` it may never arrive.
 - **Don't animate anything that needs an offscreen layer.** That includes 3D rotation and `scale_xy`,
   and here `live_opacity` too. `live_offset`, `live_w_frac` and `live_h_frac` don't use layers.
@@ -95,19 +108,18 @@ What it took to reach 60 fps:
 
 ## Next steps
 
-1. Leave it running for a day or two. `~/mantel-test.log` on the Pi gets one line a minute; watch for
-   memory growth.
-2. Core: TOML layout, live reload, CLI, systemd service.
-3. Sources: weather, RSS, calendar, then sports.
-4. Release: GitHub Actions builds, `install.sh`, docs, example layouts.
+1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
+   minute; watch for memory growth.
+2. Modules: weather, RSS, calendar, then sports.
+3. Multiple pages.
+4. Release: GitHub Actions builds, `install.sh`, `update`, docs, example layouts.
 
 ## Working on it
 
 ```sh
 cargo fmt && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-cargo run -- --windowed             # try it on this machine
-MANTEL_PI=<ssh host> scripts/deploy.sh            # build, copy to the Pi, restart
-MANTEL_PI=<ssh host> scripts/deploy.sh --seconds  # the same, with options
+cargo run -- run --windowed --config src/starter.toml  # try it on this machine
+MANTEL_PI=<ssh host> scripts/deploy.sh  # build, install on the Pi, restart
 MANTEL_PI=<ssh host> MANTEL_VIA=<ssh host> scripts/deploy.sh  # when another machine reaches the Pi
 ```
 
@@ -118,12 +130,14 @@ minutes and later ones well under a minute.
 On the Pi:
 
 ```sh
-tail -5 ~/mantel-test.log
-systemctl --user stop mantel
-XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 ~/mantel-arm64 --bench
+~/.local/bin/mantel logs
+~/.local/bin/mantel stop
+WAYLAND_DISPLAY=wayland-0 ~/.local/bin/mantel bench
+~/.local/bin/mantel start
 ```
 
-Stop the service before a bench. MagicMirror runs under pm2 on the same Pi and has to be stopped too.
+Stop the service before a bench. The service starts before the desktop does, so it fails and retries
+every two seconds until `WAYLAND_DISPLAY` is set. MagicMirror runs under pm2 on the same Pi and has to be stopped too.
 
 The SSH host is private and this repo is public. Keep it in `CLAUDE.local.md`, which is gitignored,
 along with anything else personal. Never commit addresses, locations, calendar links or keys.
@@ -131,7 +145,7 @@ along with anything else personal. Never commit addresses, locations, calendar l
 ### Rune
 
 - It is pre-release and pinned to one commit in `Cargo.toml`. Bump it only on purpose, then rerun
-  `--bench` on the Pi. It doesn't take pull requests, only issues.
+  the bench on the Pi. It doesn't take pull requests, only issues.
 - `docs/api-index.md` in its repo lists every API with source locations. Grep it before guessing.
 - It has no webview on Linux and needs a running desktop or compositor.
 - Without a GPU it skips 3D rotation. To test GPU drawing on a Linux machine that has none, install

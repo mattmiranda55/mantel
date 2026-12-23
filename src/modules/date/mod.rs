@@ -1,0 +1,96 @@
+//! `[date]`: the date, or anything else a time format can say.
+
+use super::{Kind, Module, Poll, Update, Wake, settings};
+use jiff::Zoned;
+use jiff::fmt::strtime;
+use rune::{Color, El, TextStyle, text};
+use serde::Deserialize;
+use std::time::Duration;
+use toml::Table;
+
+pub const KIND: Kind = Kind {
+    name: "date",
+    private: &[],
+    build,
+};
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Settings {
+    /// What to show, in strftime's codes.
+    format: String,
+    color: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            format: "%A, %B %-d".into(),
+            color: "#999999".into(),
+        }
+    }
+}
+
+struct Date {
+    format: String,
+    color: Color,
+    /// How often the text can change, in milliseconds.
+    step: i64,
+    shown: String,
+}
+
+fn build(section: Table) -> Result<Box<dyn Module>, String> {
+    let Settings { format, color } = settings(section)?;
+    let color =
+        rune::color::hex(&color).ok_or(format!("color {color:?} is not like \"#ffffff\""))?;
+    let show = |at: &Zoned| {
+        strtime::format(&format, at).map_err(|e| format!("format {format:?} does not work: {e}"))
+    };
+    let minute = Zoned::default();
+    let second_later = &minute + Duration::from_secs(1);
+    let step = if show(&minute)? == show(&second_later)? {
+        60_000
+    } else {
+        1_000
+    };
+    Ok(Box::new(Date {
+        format,
+        color,
+        step,
+        shown: String::new(),
+    }))
+}
+
+impl Module for Date {
+    fn poll(&mut self, cx: &mut Poll) -> Update {
+        let shown = cx.now.strftime(&self.format).to_string();
+        let changed = shown != self.shown;
+        self.shown = shown;
+        let ms = cx.now.timestamp().as_millisecond();
+        Update {
+            changed,
+            wake: Wake::At((ms.div_euclid(self.step) + 1) * self.step),
+        }
+    }
+
+    fn view(&self, size: f32, _scale: f32) -> El {
+        text(self.shown.as_str())
+            .font(TextStyle::new(size, 500.0))
+            .color(self.color)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bad_settings_are_refused() {
+        let try_build = |section: &str| build(section.parse().unwrap()).err();
+        assert_eq!(try_build(""), None);
+        assert_eq!(try_build("format = '%H:%M:%S'\ncolor = '#fff'"), None);
+        assert!(try_build("format = '%!'").unwrap().contains("format"));
+        assert!(try_build("color = 'reddish'").unwrap().contains("reddish"));
+        assert!(try_build("colour = '#fff'").unwrap().contains("colour"));
+    }
+}
