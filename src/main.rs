@@ -25,7 +25,7 @@ mantel hardware test
 
 Usage: mantel [options]
   --image FILE     show this PNG, JPEG or WebP instead of the built-in one
-  --minutes        flip once a minute instead of every second
+  --seconds        show seconds, which flips every second instead of every minute
   --no-stats       start with the stats line hidden
   --windowed       open in a window instead of fullscreen
   --log FILE       where to write one line of stats a minute (default: mantel-test.log)
@@ -43,7 +43,7 @@ struct Options {
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut o = Options {
         image: None,
-        seconds: true,
+        seconds: false,
         stats: true,
         fullscreen: true,
         log: "mantel-test.log".into(),
@@ -58,7 +58,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         match arg.as_str() {
             "--image" => o.image = Some(file()?),
             "--log" => o.log = file()?,
-            "--minutes" => o.seconds = false,
+            "--seconds" => o.seconds = true,
             "--no-stats" => o.stats = false,
             "--windowed" => o.fullscreen = false,
             other => return Err(format!("unknown option {other}")),
@@ -76,6 +76,8 @@ struct State {
     hinge: Hinge,
     flip_started: Option<f64>,
     date: String,
+    /// What is drawing, as the last frame reported it.
+    gpu: RefCell<String>,
     meter: Rc<RefCell<Meter>>,
     sampler: Sampler,
     usage: Usage,
@@ -163,10 +165,11 @@ fn finish_flip(s: &mut State) {
         s.logged_at = Instant::now();
         let usage = s.minute_sampler.sample();
         let line = format!(
-            "{} up={}s {}",
+            "{} up={}s {} gpu={}",
             jiff::Zoned::now().strftime("%F %T"),
             s.started.elapsed().as_secs(),
-            describe(s.minute_worst.take(), usage)
+            describe(s.minute_worst.take(), usage),
+            s.gpu.borrow()
         );
         write_log(s, &line);
     }
@@ -210,7 +213,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     // Each digit is 1 unit wide with 0.08 gaps, and pairs sit 0.35 apart.
     let pairs = s.digits.len() as f32 / 2.0;
     let units = pairs * 2.08 + (pairs - 1.0).max(0.0) * 0.35;
-    let card_w = (w * 0.86 / units.max(1.0)).min(h * 0.42 / 1.45);
+    let card_w = (w * 0.86 / units.max(1.0)).min(h * 0.36 / 1.45);
     let card_h = card_w * 1.45;
     let mut clock = row().gap(card_w * 0.35);
     for (p, pair) in s.digits.chunks(2).enumerate() {
@@ -250,12 +253,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .pixels_fit(image.pixels(), SurfaceFit::Fill),
         );
     }
+    let gpu = cx
+        .gpu_adapter_info()
+        .map_or("CPU rendering, no GPU".into(), |a| {
+            format!("{} ({:?}, {})", a.name, a.device_type, a.driver_info)
+        });
+    s.gpu.replace(gpu.clone());
     if s.show_stats {
-        let gpu = cx
-            .gpu_adapter_info()
-            .map_or("CPU rendering, no GPU".into(), |a| {
-                format!("{} ({:?}, {})", a.name, a.device_type, a.driver_info)
-            });
         let scale = cx.env().scale;
         let line = format!(
             "{gpu}  {:.0}x{:.0}  {}",
@@ -310,6 +314,7 @@ fn main() {
         hinge: Hinge::new(),
         flip_started: None,
         date: String::new(),
+        gpu: RefCell::default(),
         meter,
         sampler: Sampler::default(),
         usage: Usage::default(),
@@ -346,9 +351,9 @@ mod tests {
 
     #[test]
     fn options_parse() {
-        let o = args(&["--image", "a.png", "--minutes"]).unwrap();
+        let o = args(&["--image", "a.png", "--seconds"]).unwrap();
         assert_eq!(o.image, Some("a.png".into()));
-        assert!(!o.seconds && o.stats && o.fullscreen);
+        assert!(o.seconds && o.stats && o.fullscreen);
         assert!(args(&["--image"]).is_err());
         assert!(args(&["--nope"]).is_err());
     }
