@@ -8,9 +8,12 @@ Only a debug build reads MANTEL_WEB. It then asks this server for every link, at
 with the link's host. GET /mode/errors, /mode/broken or /mode/ok changes what it answers.
 """
 
+import colorsys
 import json
 import math
+import struct
 import sys
+import zlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -175,6 +178,28 @@ def alert(event, severity, onset, ends, expires):
 TEAMS = ["Owls", "Foxes", "Herons", "Badgers", "Otters", "Ravens Hill", "Lynxes", "Moles"]
 
 
+def logo(index):
+    """A colored disc with a hole, as a PNG."""
+    size = 128
+    color = colorsys.hls_to_rgb(index / len(TEAMS), 0.6, 0.6)
+    color = bytes(int(part * 255) for part in color)
+    lines = b""
+    for y in range(size):
+        lines += b"\0"
+        for x in range(size):
+            far = math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5)
+            shown = size * (0.12 + index * 0.03) < far < size / 2
+            lines += color + (b"\xff" if shown else b"\0")
+
+    def chunk(kind, data):
+        check = struct.pack(">I", zlib.crc32(kind + data))
+        return struct.pack(">I", len(data)) + kind + data + check
+
+    head = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    parts = chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + parts
+
+
 def games(path):
     """Each team has one game: one that is on, one that is over, and one to come."""
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
@@ -193,7 +218,10 @@ def games(path):
                 "homeAway": ["away", "home"][side],
                 "score": str(scores[side]),
                 "winner": state == "post" and scores[side] == max(scores),
-                "team": {"displayName": TEAMS[index * 2 + side], "logos": []},
+                "team": {
+                    "displayName": TEAMS[index * 2 + side],
+                    "logos": [{"href": f"https://logos.test/{index * 2 + side}.png"}],
+                },
             }
         )
     status = {"state": state, "completed": state == "post", "shortDetail": detail}
@@ -297,6 +325,8 @@ def answer(host, path, query):
         return weather_gov(path, query)
     if host == "site.api.espn.com":
         return games(path)
+    if host == "logos.test":
+        return logo(int(path.strip("/").split(".")[0]))
     if "/api/states/" in path:
         return home_assistant(path.rsplit("/", 1)[1])
     if path.endswith(".ics"):
@@ -319,12 +349,12 @@ class Handler(BaseHTTPRequestHandler):
         found = answer(host.split(":")[0], "/" + path, parse_qs(link.query))
         if found is None:
             return self.reply(404, "there is nothing here")
-        text = found if isinstance(found, str) else json.dumps(found)
+        text = found if isinstance(found, (str, bytes)) else json.dumps(found)
         # Cut in the middle, as when a connection drops.
         self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
 
     def reply(self, status, text):
-        body = text.encode()
+        body = text if isinstance(text, bytes) else text.encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

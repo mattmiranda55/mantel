@@ -5,6 +5,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use ureq::Agent;
 
@@ -377,8 +378,10 @@ impl Team {
             .call()
             .and_then(|mut reply| reply.body_mut().read_to_vec())
             .map_err(|e| e.to_string())?;
-        // Two teams can want the same logo at once, so each writes its own file first.
-        let part = folder.join(format!("{}-{}.part", self.league.0, self.code));
+        // Two teams or sections can want the same logo at once, so each writes its own file first.
+        static COPY: AtomicU32 = AtomicU32::new(0);
+        let copy = COPY.fetch_add(1, Ordering::Relaxed);
+        let part = folder.join(format!("{}-{copy}.part", std::process::id()));
         std::fs::create_dir_all(&folder)
             .and_then(|()| std::fs::write(&part, picture))
             .and_then(|()| std::fs::rename(&part, &file))
