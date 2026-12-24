@@ -296,7 +296,7 @@ how the features before them were done.
 **15. Easier to set up**
 - [x] 15.1 Better messages for typing mistakes
 - [x] 15.2 `docs/settings.md`
-- [ ] 15.3 More example layouts
+- [x] 15.3 More example layouts
 
 **16. Look at it all together**
 - [ ] 16.1 Everything on at once

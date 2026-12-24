@@ -1,0 +1,59 @@
+# For a kitchen: the days ahead, a to-do list, and the weather hour by hour under a clock.
+# To make it yours, change the calendar links and the location, and write your list in ~/todo.md.
+
+[modules]
+enabled = ["calendar", "todo", "clock", "date", "weather"]
+
+[clock]
+x = "3%"
+y = "0%"
+size = "22%"
+anchor = "top-left"
+hours = 12
+
+[date]
+x = "3.4%"
+y = "29%"
+size = "4%"
+anchor = "top-left"
+
+[weather]
+x = "3%"
+y = "94.7%"
+size = "11%"
+anchor = "bottom-left"
+width = "45%"
+card = true
+title = "WEATHER"
+latitude = 38.8895        # your location
+longitude = -77.0353
+units = "imperial"        # or "metric"
+hours = 6
+days = 4
+layout = "stacked"
+
+[calendar]
+x = "52%"
+y = "5.3%"
+size = "2.5%"
+anchor = "top-left"
+width = "45%"
+card = true
+title = "COMING UP"
+layout = "days"
+events = 5
+# Your calendars' ICS links, from iCloud, Google or Outlook. This one has the public holidays.
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+]
+
+[todo]
+x = "52%"
+y = "94.7%"
+size = "2.5%"
+anchor = "bottom-left"
+width = "45%"
+card = true
+title = "TO DO"
+file = "~/todo.md"        # lines like "- [ ] Milk"
+items = 4

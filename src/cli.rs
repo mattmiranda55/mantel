@@ -39,6 +39,9 @@ Layouts:
   agenda          a long list of events beside the time and the weather
   photos          your own pictures on the whole screen, with the time and date
   pages           the family layout by day, and photos in the evening
+  kitchen         the days ahead, a to-do list, and the weather hour by hour
+  hallway         for a monitor turned on its side: clock, weather and events
+  night           a dim clock and nothing else, for a bedroom
 
 Options:
   --config FILE   use this config, for check, config export and run
@@ -250,6 +253,13 @@ pub fn main(args: &[String]) -> Result<(), String> {
             let path = default_config()?;
             init(&path, text)?;
             println!("Wrote {}. Run `mantel start` to show it.", path.display());
+            let (list, items) = layouts::TODO;
+            let file = home()?.join(list.trim_start_matches("~/"));
+            if text.contains(list) && !file.exists() {
+                std::fs::write(&file, items)
+                    .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+                println!("Wrote {}, the list that it shows.", file.display());
+            }
         }
         Command::Start => {
             check(&default_config()?)?;

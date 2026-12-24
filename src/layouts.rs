@@ -2,13 +2,19 @@
 
 use crate::mistakes::unknown;
 
-const LAYOUTS: [(&str, &str); 5] = [
+const LAYOUTS: [(&str, &str); 8] = [
     ("family", include_str!("layouts/family.toml")),
     ("desk", include_str!("layouts/desk.toml")),
     ("agenda", include_str!("layouts/agenda.toml")),
     ("photos", include_str!("layouts/photos.toml")),
     ("pages", include_str!("layouts/pages.toml")),
+    ("kitchen", include_str!("layouts/kitchen.toml")),
+    ("hallway", include_str!("layouts/hallway.toml")),
+    ("night", include_str!("layouts/night.toml")),
 ];
+
+/// The list that a layout with a to-do list starts with, at the path that the layout names.
+pub const TODO: (&str, &str) = ("~/todo.md", include_str!("layouts/todo.md"));
 
 pub fn find(name: &str) -> Result<&'static str, String> {
     let layout = LAYOUTS.iter().find(|(known, _)| *known == name);
@@ -38,7 +44,7 @@ mod tests {
         assert!(
             find("office")
                 .unwrap_err()
-                .contains("family, desk, agenda, photos, pages")
+                .contains("family, desk, agenda, photos, pages, kitchen")
         );
     }
 }

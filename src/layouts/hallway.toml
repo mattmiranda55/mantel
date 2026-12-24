@@ -1,0 +1,47 @@
+# For a monitor turned on its side (1080x1920): the clock, the weather and the calendar under each other.
+# Turn the picture under Screen Configuration, in the desktop's Preferences.
+# To make it yours, change the calendar links and the location.
+
+[modules]
+enabled = ["clock", "date", "weather", "calendar"]
+
+[clock]
+x = "50%"
+y = "3%"
+size = "14%"
+anchor = "top"
+hours = 12
+
+[date]
+x = "50%"
+y = "21%"
+size = "2.6%"
+anchor = "top"
+
+[weather]
+x = "50%"
+y = "29%"
+size = "7%"
+anchor = "top"
+width = "88%"
+card = true
+title = "WEATHER"
+latitude = 38.8895        # your location
+longitude = -77.0353
+units = "imperial"        # or "metric"
+days = 5
+layout = "stacked"
+
+[calendar]
+x = "50%"
+y = "97%"
+size = "1.7%"
+anchor = "bottom"
+width = "88%"
+card = true
+title = "COMING UP"
+events = 10
+# Your calendars' ICS links, from iCloud, Google or Outlook. This one has the public holidays.
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+]

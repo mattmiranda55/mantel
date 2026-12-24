@@ -1,0 +1,16 @@
+# For a bedroom: a dim clock and nothing else.
+
+[modules]
+enabled = ["clock"]
+
+[clock]
+x = "50%"
+y = "50%"
+size = "30%"
+hours = 12
+color = "#5a2a1e"
+
+# To turn the monitor off for the darkest hours, take out the # below.
+# [night]
+# from = "23:00"
+# to = "06:00"

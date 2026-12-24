@@ -49,6 +49,10 @@ v0.1.0-beta.1 itself there is no `update` yet, so run the install command again 
 - [`agenda`](docs/images/agenda.png): a long list of events beside the time and the weather
 - [`photos`](docs/images/photos.png): your own pictures from `~/Pictures` on the whole screen, with the time and date
 - `pages`: the `family` layout by day, and [your pictures](docs/images/pages.png) in the evening
+- [`kitchen`](docs/images/kitchen.png): the days ahead, a to-do list, and the weather hour by hour under a clock. It also
+  writes a first `~/todo.md` if you have none
+- [`hallway`](docs/images/hallway.png): the clock, the weather and events, for a monitor turned on its side
+- `night`: a dim clock and nothing else, for a bedroom
 
 `mantel init` never overwrites a config, so rename yours first:
 

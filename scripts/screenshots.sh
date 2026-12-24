@@ -59,20 +59,23 @@ PYTHON
 faketime -f '@2027-01-15 10:08:20' python3 scripts/fake-web.py $port 2>/dev/null &
 web=$!
 
-# Draws a layout at a time of day.
+cp src/layouts/todo.md "$folder"
+
+# Draws a layout at a time of day, 1280x720 unless it gets a size.
 draw() {
     local config=$folder/$1.toml
     # Real logos are trademarked, and made-up ones say nothing.
     sed 's/^teams = .*/&\nlogos = false/' "src/layouts/$1.toml" >"$config"
     HOME=$folder DISPLAY=none MANTEL_WEB=http://127.0.0.1:$port \
         faketime -f "@2027-01-15 $2" target/debug/mantel run --windowed --config "$config" \
-        --realtime --fps 1 --frames 8 --size 1280x720 --scale 1 --out "$folder/$1" >"$folder/$1.log" 2>&1 ||
+        --realtime --fps 1 --frames 8 --size "${3:-1280x720}" --scale 1 --out "$folder/$1" >"$folder/$1.log" 2>&1 ||
         { cat "$folder/$1.log" >&2 && exit 1; }
     # The last one, once everything has loaded.
     cp "$(printf '%s\n' "$folder/$1"/*.png | tail -n 1)" "docs/images/$1.png"
 }
 pids=()
-for layout in family desk agenda; do draw $layout 10:08:20 & pids+=($!); done
+for layout in family desk agenda kitchen; do draw $layout 10:08:20 & pids+=($!); done
+draw hallway 10:08:20 720x1280 & pids+=($!)
 for layout in photos pages; do draw $layout 20:08:20 & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done
 du -k docs/images/*.png
