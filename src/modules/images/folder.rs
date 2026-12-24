@@ -1,6 +1,7 @@
 //! Finds the pictures in a folder of this machine, and in the folders inside it.
 
 use super::bucket::{KINDS, is_picture};
+use crate::modules::whole_path;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -39,17 +40,10 @@ pub struct Folder {
 impl Folder {
     /// `path` starts with `/` or `~/`.
     pub fn new(path: &str) -> Result<Self, String> {
-        let path = if let Some(rest) = path.strip_prefix("~/") {
-            let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
-            Path::new(&home).join(rest)
-        } else if path.starts_with('/') {
-            path.into()
-        } else {
-            return Err(format!(
-                "folder is {path:?}, but has to start with \"/\" or \"~/\". \
-                 For a folder in a bucket, also set link"
-            ));
-        };
+        let path = whole_path(path)?.ok_or(format!(
+            "folder is {path:?}, but has to start with \"/\" or \"~/\". \
+             For a folder in a bucket, also set link"
+        ))?;
         Ok(Self {
             path,
             skipped: HashSet::new(),

@@ -13,12 +13,14 @@ pub mod images;
 pub mod news;
 pub mod script;
 pub mod sports;
+pub mod todo;
 pub mod weather;
 
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
 use rune::{Align, Color, El, Family, TextStyle, Tx, Waker, text};
 use serde::de::DeserializeOwned;
+use std::path::{Path, PathBuf};
 use toml::Table;
 
 pub const KINDS: &[Kind] = &[
@@ -33,6 +35,7 @@ pub const KINDS: &[Kind] = &[
     script::KIND,
     home_assistant::KIND,
     countdown::KIND,
+    todo::KIND,
 ];
 
 pub struct Kind {
@@ -133,6 +136,15 @@ fn twelve() -> u8 {
 
 fn color(hex: &str) -> Result<Color, String> {
     rune::color::hex(hex).ok_or(format!("color {hex:?} is not like \"#ffffff\""))
+}
+
+/// Reads a path that starts with `/` or `~/`. Any other gives `None`.
+pub fn whole_path(path: &str) -> Result<Option<PathBuf>, String> {
+    if let Some(rest) = path.strip_prefix("~/") {
+        let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
+        return Ok(Some(Path::new(&home).join(rest)));
+    }
+    Ok(path.starts_with('/').then(|| path.into()))
 }
 
 /// Reads a time like "30s" or "10m".

@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures, Home Assistant and the output of your own scripts.
+scores, pictures, countdowns, to-do lists, Home Assistant and the output of your own scripts.
 
 ## Install
 
@@ -321,6 +321,28 @@ color = "#ffffff"
 It says "12 days until Summer vacation", and "Summer vacation is today" on the day. With a time it counts
 hours and minutes on the last day. Afterwards it shows nothing. For more than one, add labels, as in
 `[countdown.birthday]`. `mantel config export` hides the name.
+
+### To-do lists
+
+```toml
+[todo]
+x = "3%"
+y = "50%"
+size = "2.4%"             # the height of the letters
+anchor = "left"
+width = "25%"
+file = "~/todo.md"
+items = 8                 # the most to show
+done = false              # true also shows what is ticked off
+color = "#ffffff"
+```
+
+The list is a file on the Pi, so you can change it over SSH, or from a phone with an app that syncs files,
+such as Syncthing, Nextcloud or Obsidian. The screen follows within a few seconds.
+
+- In Markdown, `- [ ] Milk` is an item and `- [x] Milk` is done. Everything else in the file is left out.
+- In a [todo.txt](https://github.com/todotxt/todo.txt) file, whose name ends in `.txt`, every line is an
+  item. Priorities like `(A)` come first.
 
 ### Home Assistant
 

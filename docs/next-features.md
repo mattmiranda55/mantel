@@ -250,7 +250,7 @@ how the features before them were done.
 
 **5. Small modules**
 - [x] 5.1 `countdown`
-- [ ] 5.2 `todo`
+- [x] 5.2 `todo`
 
 **6. Pick the parts of a module**
 - [ ] 6.1 `weather`

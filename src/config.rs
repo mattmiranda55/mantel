@@ -1,7 +1,7 @@
 //! Reads `mantel.toml`: which modules are on, and a section for each.
 
 use crate::hours::Hours;
-use crate::modules::{KINDS, Kind, every_ms};
+use crate::modules::{KINDS, Kind, every_ms, whole_path};
 use crate::night::Light;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -470,11 +470,8 @@ impl Config {
 }
 
 fn font_file(name: &str, config: &Path) -> Result<PathBuf, String> {
-    if let Some(rest) = name.strip_prefix("~/") {
-        let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
-        return Ok(Path::new(&home).join(rest));
-    }
-    Ok(config.parent().expect("the config is a file").join(name))
+    let beside = || config.parent().expect("the config is a file").join(name);
+    Ok(whole_path(name)?.unwrap_or_else(beside))
 }
 
 fn is_font(bytes: &[u8]) -> bool {
