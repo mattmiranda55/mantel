@@ -173,7 +173,7 @@ mod tests {
             ("text = 'a'\npassword = 'secret12'", "needs wifi"),
             ("wifi = ''", "1 to 32"),
             ("wifi = 'Guests'\npassword = 'secret'", "8 to 64"),
-            ("wifi = 'Guests'\npassword = 12345678", "expected a string"),
+            ("wifi = 'Guests'\npassword = 12345678", "has to be text"),
             (&long, "too long"),
         ] {
             let error = try_build(bad).unwrap();

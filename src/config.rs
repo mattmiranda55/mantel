@@ -1,6 +1,7 @@
 //! Reads `mantel.toml`: which modules are on, and a section for each.
 
 use crate::hours::Hours;
+use crate::mistakes::{self, explain, locate, read_all, unknown};
 use crate::modules::{KINDS, Kind, every_ms, whole_path};
 use crate::night::Light;
 use crate::sun;
@@ -103,7 +104,7 @@ pub struct Place {
     pub title: Option<String>,
 }
 
-const PLACE_KEYS: [&str; 9] = [
+pub const PLACE_KEYS: [&str; 9] = [
     "x", "y", "size", "anchor", "layer", "font", "width", "card", "title",
 ];
 
@@ -153,7 +154,7 @@ impl TryFrom<Value> for Length {
             _ => None,
         };
         length.ok_or(format!(
-            "{value} is not a number of pixels or a percentage like \"50%\""
+            "is {value}, but has to be a number of pixels or a percentage like \"50%\""
         ))
     }
 }
@@ -210,10 +211,7 @@ fn enabled_kind(name: &str) -> Result<&'static Kind, String> {
         Some((kind_name, label)) => (kind_name, Some(label)),
         None => (name, None),
     };
-    let kind = kind(kind_name).ok_or(format!(
-        "there is no module called {kind_name:?}. The modules are: {}",
-        known()
-    ))?;
+    let kind = kind(kind_name).ok_or_else(|| no_module(kind_name))?;
     if label.is_some_and(|label| !is_name(label)) {
         return Err(format!(
             "{name:?} needs a label after the dot, made of letters, digits, - and _"
@@ -253,101 +251,100 @@ fn take_labelled(file: &mut Table, enabled: &[String]) -> Table {
     labelled
 }
 
-fn known() -> String {
-    KINDS.iter().map(|k| k.name).collect::<Vec<_>>().join(", ")
+fn no_module(name: &str) -> String {
+    let known: Vec<_> = KINDS.iter().map(|kind| kind.name).collect();
+    unknown("module", name, &known)
 }
 
-fn section<T: serde::de::DeserializeOwned>(name: &str, table: Table) -> Result<T, String> {
-    table
-        .try_into()
-        .map_err(|e: toml::de::Error| format!("[{name}] {}", without_value(&e)))
+fn section<T: serde::de::DeserializeOwned>(table: Table) -> Result<T, String> {
+    table.try_into().map_err(|e| explain(&e, &[]))
 }
 
-fn take(file: &mut Table, name: &str) -> Result<Option<Table>, String> {
-    match file.remove(name) {
-        None => Ok(None),
-        Some(Value::Table(table)) => Ok(Some(table)),
-        Some(_) => Err(format!("{name} has to be a section: [{name}]")),
+fn take(file: &mut Table, name: &str, mistakes: &mut Vec<String>) -> Option<Table> {
+    match file.remove(name)? {
+        Value::Table(table) => Some(table),
+        _ => {
+            mistakes.push(format!("[{name}] this has to be a section"));
+            None
+        }
     }
 }
 
 /// Reads how long each page stays, and the pages.
-/// Says where a mistake in the file is. It leaves out the line itself, because that can hold a key.
-fn mistake(text: &str, e: &toml::de::Error) -> String {
-    let at = e.span().map_or(0, |span| span.start);
-    let line = text.bytes().take(at).filter(|byte| *byte == b'\n').count() + 1;
-    format!("line {line}: {}", e.message())
-}
-
-/// What is wrong with a setting, without its value, because that can be a key or a location.
-pub fn without_value(e: &toml::de::Error) -> String {
-    let message = e.message();
-    let what = message.strip_prefix("invalid type: ");
-    let Some((found, expected)) = what.and_then(|what| what.rsplit_once(", expected ")) else {
-        return message.to_owned();
+fn pages(mut section: Table, mistakes: &mut Vec<String>) -> (i64, Vec<Page>) {
+    let every_ms = match section.remove("every") {
+        None => Ok(60_000),
+        Some(Value::String(every)) => every_ms(&every),
+        Some(other) => every_ms(&other.to_string()),
     };
-    let found = found.split(['`', '"']).next().unwrap_or(found).trim_end();
-    format!("invalid type: {found}, expected {expected}")
-}
-
-fn pages(mut section: Table) -> Result<(i64, Vec<Page>), String> {
-    let every = match section.remove("every") {
-        None => "1m".into(),
-        Some(Value::String(every)) => every,
-        Some(other) => other.to_string(),
-    };
-    let every_ms = every_ms(&every).map_err(|e| format!("[pages] {e}"))?;
-    if every_ms < 5_000 {
-        return Err(format!(
-            "[pages] every is {every:?}, but can't be under \"5s\""
-        ));
-    }
-    let pages = section.into_iter().map(|(name, page)| {
-        let Value::Table(page) = page else {
-            return Err(format!(
-                "[pages] there is no setting {name:?}, only every. A page is a section: [pages.{name}]"
-            ));
-        };
-        if !is_name(&name) {
-            return Err(format!(
-                "[pages] {name:?} has to be made of letters, digits, - and _"
-            ));
-        }
-        if name == "next" || name == "previous" {
-            return Err(format!("[pages] {name:?} can't be a name, because `mantel page {name}` turns the page"));
-        }
-        let at = format!("pages.{name}");
-        let PageSettings { enabled, from, to } = self::section(&at, page)?;
-        let hours = match (from, to) {
-            (None, None) => None,
-            (Some(from), Some(to)) => {
-                Some(Hours::new(&from, &to).map_err(|e| format!("[{at}] {e}"))?)
-            }
-            (Some(_), None) => return Err(format!("[{at}] from also needs to")),
-            (None, Some(_)) => return Err(format!("[{at}] to also needs from")),
-        };
-        Ok(Page {
-            name,
-            modules: enabled,
-            hours,
-        })
+    let every_ms = every_ms.and_then(|every| match every {
+        ..5_000 => Err("every can't be under \"5s\"".into()),
+        every => Ok(every),
     });
-    Ok((every_ms, pages.collect::<Result<_, _>>()?))
+    let every_ms = every_ms.unwrap_or_else(|e| {
+        mistakes.push(format!("[pages] {e}"));
+        0
+    });
+    let mut pages = Vec::new();
+    for (name, page) in section {
+        let problem = if !page.is_table() {
+            format!("there is no setting {name:?}, only every. A page is a section: [pages.{name}]")
+        } else if !is_name(&name) {
+            format!("{name:?} has to be made of letters, digits, - and _")
+        } else if name == "next" || name == "previous" {
+            format!("{name:?} can't be a name, because `mantel page {name}` turns the page")
+        } else {
+            let page = page.try_into().expect("it is a table");
+            let read = |table| read_page(&name, table);
+            pages.extend(read_all(&format!("pages.{name}"), page, mistakes, read));
+            continue;
+        };
+        mistakes.push(format!("[pages] {problem}"));
+    }
+    (every_ms, pages)
 }
 
-fn night(section: Table) -> Result<Night, String> {
-    let s: NightSettings = self::section("night", section)?;
+fn read_page(name: &str, page: Table) -> Result<Page, String> {
+    let PageSettings { enabled, from, to } = section(page)?;
+    let hours = match (from, to) {
+        (None, None) => None,
+        (Some(from), Some(to)) => Some(Hours::new(&from, &to)?),
+        (Some(_), None) => return Err("from also needs to".into()),
+        (None, Some(_)) => return Err("to also needs from".into()),
+    };
+    Ok(Page {
+        name: name.to_owned(),
+        modules: enabled,
+        hours,
+    })
+}
+
+fn screen(table: Table) -> Result<Screen, String> {
+    let screen: Screen = section(table)?;
+    for (key, color) in [
+        ("background", &screen.background),
+        ("card", &screen.card),
+        ("card_border", &screen.card_border),
+    ] {
+        if rune::color::hex(color).is_none() {
+            return Err(format!("{key} {color:?} is not like \"#000000\""));
+        }
+    }
+    words::find(&screen.language)?;
+    Ok(screen)
+}
+
+fn night(table: Table) -> Result<Night, String> {
+    let s: NightSettings = section(table)?;
     let light = match (s.screen, s.brightness) {
         (NightScreen::Off, None) => Light::Off,
         (NightScreen::Off, Some(_)) => {
-            return Err("[night] brightness also needs screen = \"dim\"".into());
+            return Err("brightness also needs screen = \"dim\"".into());
         }
         (NightScreen::Dim, brightness) => {
             let brightness = brightness.unwrap_or(30.0);
             if !(5.0..=95.0).contains(&brightness) {
-                return Err(format!(
-                    "[night] brightness is {brightness}, but goes from 5 to 95"
-                ));
+                return Err(format!("brightness is {brightness}, but goes from 5 to 95"));
             }
             Light::Dim(1.0 - brightness / 100.0)
         }
@@ -363,12 +360,18 @@ fn night(section: Table) -> Result<Night, String> {
         (None, None, None) => Hours::new(&s.from, &s.to),
         (None, ..) => Err("latitude and longitude are only for \"sunrise\" and \"sunset\"".into()),
     };
-    let hours = hours.map_err(|e| format!("[night] {e}"))?;
-    Ok(Night { hours, light })
+    Ok(Night {
+        hours: hours?,
+        light,
+    })
 }
 
 /// Every module that is used, once, each after the section that enables it.
-fn used(everywhere: Vec<String>, pages: &[Page]) -> Result<Vec<(String, String)>, String> {
+fn used(
+    everywhere: Vec<String>,
+    pages: &[Page],
+    mistakes: &mut Vec<String>,
+) -> Vec<(String, String)> {
     let pages = pages
         .iter()
         .map(|page| (format!("pages.{}", page.name), page.modules.clone()));
@@ -376,82 +379,124 @@ fn used(everywhere: Vec<String>, pages: &[Page]) -> Result<Vec<(String, String)>
     for (at, names) in std::iter::once(("modules".into(), everywhere)).chain(pages) {
         for (index, name) in names.iter().enumerate() {
             if names[..index].contains(name) {
-                return Err(format!("[{at}] {name:?} is enabled twice"));
+                mistakes.push(format!("[{at}] {name:?} is enabled twice"));
+                continue;
             }
             match used.iter().find(|(_, other)| other == name) {
                 None => used.push((at.clone(), name.clone())),
-                Some((first, _)) if first == "modules" => {
-                    return Err(format!(
-                        "[{at}] {name:?} is in [modules], so it is already on every page"
-                    ));
-                }
+                Some((first, _)) if first == "modules" => mistakes.push(format!(
+                    "[{at}] {name:?} is in [modules], so it is already on every page"
+                )),
                 Some(_) => {}
             }
         }
     }
-    Ok(used)
+    used
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
-    let mut file: Table = text.parse().map_err(|e| mistake(text, &e))?;
-    let screen: Screen = match take(&mut file, "screen")? {
-        Some(table) => section("screen", table)?,
-        None => Screen::default(),
-    };
-    for (key, color) in [
-        ("background", &screen.background),
-        ("card", &screen.card),
-        ("card_border", &screen.card_border),
-    ] {
-        if rune::color::hex(color).is_none() {
-            return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
-        }
+    read(text, None)
+}
+
+/// Reads the config at `path` and makes sure that its fonts load and that every enabled module
+/// accepts its settings.
+pub fn check(text: &str, path: &Path) -> Result<Config, String> {
+    read(text, Some(path))
+}
+
+/// Names every mistake, each on a line of its own.
+fn read(text: &str, path: Option<&Path>) -> Result<Config, String> {
+    if let Some(problems) = mistakes::syntax(text) {
+        return Err(problems);
     }
-    let words = words::find(&screen.language).map_err(|e| format!("[screen] {e}"))?;
-    let night = take(&mut file, "night")?.map(night).transpose()?;
-    let (every_ms, pages) = pages(take(&mut file, "pages")?.unwrap_or_default())?;
-    let everywhere = match take(&mut file, "modules")? {
-        Some(modules) => section::<Modules>("modules", modules)?.enabled,
-        None if pages.is_empty() => return Err("there is no [modules] section".into()),
-        None => None,
-    };
-    let everywhere = match everywhere {
-        Some(names) => names,
-        None if pages.is_empty() => return Err("[modules] missing field `enabled`".into()),
-        None => Vec::new(),
+    let mut file: Table = text.parse().map_err(|e| explain(&e, &[]))?;
+    let mut mistakes = Vec::new();
+    let wrong = &mut mistakes;
+    let check_font = |section: &str, name: &Option<String>, wrong: &mut Vec<String>| {
+        if let (Some(name), Some(path)) = (name, path)
+            && let Err(e) = font(name, path)
+        {
+            wrong.push(format!("[{section}] font: {e}"));
+        }
     };
 
-    let used = used(everywhere, &pages)?;
+    let table = take(&mut file, "screen", wrong).unwrap_or_default();
+    let screen = read_all("screen", table, wrong, screen).unwrap_or_default();
+    check_font("screen", &screen.font, wrong);
+    let table = take(&mut file, "night", wrong);
+    let night = table.and_then(|table| read_all("night", table, wrong, night));
+    let table = take(&mut file, "pages", wrong).unwrap_or_default();
+    let (every_ms, pages) = pages(table, wrong);
+    let has_modules = file.contains_key("modules");
+    let everywhere = take(&mut file, "modules", wrong)
+        .and_then(|table| read_all("modules", table, wrong, section::<Modules>)?.enabled);
+    if everywhere.is_none() && pages.is_empty() && wrong.is_empty() {
+        wrong.push(if has_modules {
+            "[modules] enabled is missing".into()
+        } else {
+            "there is no [modules] section".into()
+        });
+    }
+
+    let used = used(everywhere.unwrap_or_default(), &pages, wrong);
     let names: Vec<_> = used.iter().map(|(_, name)| name.clone()).collect();
     let mut labelled = take_labelled(&mut file, &names);
-
     let mut entries: Vec<Entry> = Vec::new();
-    for (at, name) in &used {
-        let kind = enabled_kind(name).map_err(|e| format!("[{at}] {e}"))?;
+    for (at, name) in used {
+        let kind = match enabled_kind(&name) {
+            Ok(kind) => kind,
+            Err(e) => {
+                wrong.push(format!("[{at}] {e}"));
+                continue;
+            }
+        };
         let from = if name.contains('.') {
             &mut labelled
         } else {
             &mut file
         };
-        let mut settings =
-            take(from, name)?.ok_or(format!("{name:?} is enabled but has no [{name}] section"))?;
-        let place = PLACE_KEYS
+        if !from.contains_key(&name) {
+            wrong.push(format!(
+                "[{at}] {name:?} is on, but there is no [{name}] section"
+            ));
+        }
+        let Some(mut settings) = take(from, &name, wrong) else {
+            continue;
+        };
+        if path.is_some() {
+            let mut own = settings.clone();
+            own.retain(|key, _| !PLACE_KEYS.contains(&key));
+            read_all(&name, own, wrong, |own| (kind.build)(own).map(drop));
+        }
+        let mut place: Table = PLACE_KEYS
             .iter()
             .filter_map(|key| settings.remove_entry(*key))
             .collect();
-        entries.push(Entry {
-            name: name.clone(),
-            kind,
-            place: section(name, place)?,
-            settings,
-        });
+        for key in ["x", "y", "size"] {
+            if !place.contains_key(key) {
+                wrong.push(format!("[{name}] {key} is missing"));
+                place.insert(key.into(), Value::Integer(1));
+            }
+        }
+        if let Some(place) = read_all(&name, place, wrong, section::<Place>) {
+            check_font(&name, &place.font, wrong);
+            entries.push(Entry {
+                name,
+                kind,
+                place,
+                settings,
+            });
+        }
     }
-    if let Some(name) = file.keys().find(|name| kind(name).is_none()) {
-        return Err(format!(
-            "there is no module called {name:?}. The modules are: {}",
-            known()
-        ));
+    for name in file.keys().filter(|name| kind(name).is_none()) {
+        let others = ["modules", "pages", "screen", "night"];
+        let known: Vec<_> = KINDS.iter().map(|kind| kind.name).chain(others).collect();
+        wrong.push(format!("[{name}] {}", unknown("section", name, &known)));
     }
+    if !mistakes.is_empty() {
+        return Err(locate(text, mistakes));
+    }
+    let words = words::find(&screen.language)?;
     Ok(Config {
         screen,
         words,
@@ -462,15 +507,35 @@ pub fn parse(text: &str) -> Result<Config, String> {
     })
 }
 
-/// Reads the config at `path` and makes sure that its fonts load and that every enabled module
-/// accepts its settings.
-pub fn check(text: &str, path: &Path) -> Result<Config, String> {
-    let config = parse(text)?;
-    config.fonts(path)?;
-    for entry in &config.modules {
-        entry.build()?;
+/// What the config allows, but can't be meant.
+pub fn warnings(config: &Config) -> Vec<String> {
+    use Anchor::*;
+    let mut warnings = Vec::new();
+    for Entry { name, place, .. } in &config.modules {
+        // Only where the module lies past its point, seen from the edge.
+        let right = matches!(place.anchor, TopLeft | Left | BottomLeft);
+        let left = matches!(place.anchor, TopRight | Right | BottomRight);
+        let down = matches!(place.anchor, TopLeft | Top | TopRight);
+        let up = matches!(place.anchor, BottomLeft | Bottom | BottomRight);
+        for (key, length, after, before) in [("x", place.x, right, left), ("y", place.y, down, up)]
+        {
+            let off = match length {
+                Length::Percent(at) => {
+                    !(0.0..=100.0).contains(&at) || after && at == 100.0 || before && at == 0.0
+                }
+                Length::Px(at) => at < 0.0 || before && at == 0.0,
+            };
+            if off {
+                warnings.push(format!(
+                    "[{name}] {key} puts it off the screen, or a part of it"
+                ));
+            }
+        }
+        if place.size.of(1.0) <= 0.0 {
+            warnings.push(format!("[{name}] has no size, so it doesn't show"));
+        }
     }
-    Ok(config)
+    warnings
 }
 
 /// A font file that the config names.
@@ -481,7 +546,6 @@ pub struct Font {
 }
 
 impl Config {
-    /// Reads the font files. Their paths start from the config at `path` or from `~`.
     pub fn fonts(&self, path: &Path) -> Result<Vec<Font>, String> {
         let mut fonts: Vec<Font> = Vec::new();
         let screen = ("screen", &self.screen.font);
@@ -494,15 +558,7 @@ impl Config {
             if fonts.iter().any(|font| font.name == *name) {
                 continue;
             }
-            let file = font_file(name, path).map_err(|e| format!("[{section}] {e}"))?;
-            let bytes = std::fs::read(&file)
-                .map_err(|e| format!("[{section}] cannot read {}: {e}", file.display()))?;
-            if !is_font(&bytes) {
-                return Err(format!(
-                    "[{section}] {} is not a TTF or OTF font",
-                    file.display()
-                ));
-            }
+            let bytes = font(name, path).map_err(|e| format!("[{section}] font: {e}"))?;
             fonts.push(Font {
                 name: name.clone(),
                 bytes,
@@ -512,9 +568,15 @@ impl Config {
     }
 }
 
-fn font_file(name: &str, config: &Path) -> Result<PathBuf, String> {
+/// Reads a font file. Its path starts from the config or from `~`.
+fn font(name: &str, config: &Path) -> Result<Vec<u8>, String> {
     let beside = || config.parent().expect("the config is a file").join(name);
-    Ok(whole_path(name)?.unwrap_or_else(beside))
+    let file: PathBuf = whole_path(name)?.unwrap_or_else(beside);
+    let bytes = std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    if !is_font(&bytes) {
+        return Err(format!("{} is not a TTF or OTF font", file.display()));
+    }
+    Ok(bytes)
 }
 
 fn is_font(bytes: &[u8]) -> bool {
@@ -533,7 +595,7 @@ impl Entry {
 /// mistake can have a private setting under a misspelled name, so it only keeps its place.
 pub fn export(text: &str) -> Result<String, String> {
     let enabled: Vec<_> = parse(text)?.modules.into_iter().map(|m| m.name).collect();
-    let mut file: Table = text.parse().map_err(|e| mistake(text, &e))?;
+    let mut file: Table = text.parse().map_err(|e| explain(&e, &[]))?;
     let mut plain = file.clone();
     let labelled = take_labelled(&mut plain, &enabled);
     for (name, value) in &mut file {
@@ -649,17 +711,18 @@ mod tests {
     fn mistakes_are_named() {
         let on = "[modules]\nenabled = ['date']\n";
         assert!(error("").contains("[modules]"));
-        assert!(error("[modules]\nenabled = ['dat']").contains("clock, flip-clock, date, weather"));
+        assert!(error("[modules]\nenabled = ['dat']").contains("mean \"date\""));
         assert!(
             error("[modules]\nenabled = ['date', 'date']\n[date]\nx=1\ny=1\nsize=1")
                 .contains("twice")
         );
         assert!(error(on).contains("[date] section"));
-        assert!(
-            error(&format!("{on}[date]\nx = 1\nsize = 1")).contains("[date] missing field `y`")
-        );
+        assert!(error(&format!("{on}[date]\nx = 1\nsize = 1")).contains("[date] y is missing"));
         assert!(error(&format!("{on}[date]\nx = '5'\ny = 1\nsize = 1")).contains("50%"));
-        assert!(error(&format!("{on}{DATE}colour = '#fff'")).contains("[date] unknown field"));
+        assert!(
+            error(&format!("{on}{DATE}colour = '#fff'"))
+                .contains("there is no setting called \"colour\". Did you mean \"color\"")
+        );
         assert!(error(&format!("{on}{DATE}[wether]")).contains("wether"));
         assert!(error("[modules\n").contains("line 1"));
     }
@@ -696,29 +759,26 @@ mod tests {
         says(on, "no [date.a] section");
         says(&format!("{on}{DATE}"), "no [date.a] section");
         says(&format!("{on}{DATE}a = 'text'"), "no [date.a] section");
-        says(
-            &format!("{on}[date.a]\ny = 1"),
-            "[date.a] missing field `x`",
-        );
+        says(&format!("{on}[date.a]\ny = 1"), "[date.a] x is missing");
         let section = "[date.a]\nx = 1\ny = 1\nsize = 1\n";
         says(
             &format!("{on}{section}colour = 1"),
-            "[date.a] unknown field",
+            "[date.a] there is no setting called \"colour\"",
         );
         says(
             &format!("{on}{section}[date.a.b]\nx = 1"),
-            "[date.a] unknown field `b`",
+            "[date.a] there is no setting called \"b\"",
         );
         says(&format!("{on}{section}[wether.a]\nx = 1"), "\"wether\"");
         let plain = "[modules]\nenabled = ['date']\n";
         says(&format!("{plain}{section}"), "no [date] section");
         says(
             &format!("{plain}{DATE}[date.colour]\nred = 1"),
-            "[date] unknown field `colour`",
+            "[date] there is no setting called \"colour\"",
         );
         says(
             &format!("{plain}{DATE}[date.format]\na = 1"),
-            "[date] invalid type",
+            "[date] format is a section, but has to be text",
         );
         for (name, why) in [
             ("dat.a", "called \"dat\""),
@@ -734,6 +794,63 @@ mod tests {
     const PLACE: &str = "x = 1\ny = 1\nsize = 1\n";
 
     #[test]
+    fn every_mistake_is_named_with_its_line() {
+        let text = "[modules]\nenabled = [\n  'clock',\n  'wether',\n  'weather',\n  'date',\n  'date.a',\n]\n\
+            [clock]\nx = '5'\nsize = 10\nhours = 13\ncolour = '#fff'\nseconds = 'yes'\n\
+            [weather]\nx = 1\ny = 1\nsize = 1\nlatitude = '1'\n\
+            [date.a]\nx = 1\ny = 1\nsize = 1\nformat = 5\ncolor = 'red'\n\
+            [nigth]\n[pages]\nevery = '1s'\n[screen]\ncard = 'blue'\nstats = 1\n[clcok]\n";
+        let all = error(text);
+        let lines: Vec<_> = all.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "line 4: [modules] there is no module called \"wether\". Did you mean \"weather\"?",
+                "line 6: [modules] \"date\" is on, but there is no [date] section",
+                "line 9: [clock] y is missing",
+                "line 10: [clock] x is \"5\", but has to be a number of pixels or a percentage like \"50%\"",
+                "line 12: [clock] hours is 13, but can only be 12 or 24",
+                "line 13: [clock] there is no setting called \"colour\". Did you mean \"color\"?",
+                "line 14: [clock] seconds is text, but has to be true or false",
+                "line 19: [weather] latitude is text, but has to be a number",
+                "line 24: [date.a] format is a number, but has to be text in quotes",
+                "line 25: [date.a] color \"red\" is not like \"#ffffff\"",
+                "line 26: [nigth] there is no section called \"nigth\". Did you mean \"night\"?",
+                "line 28: [pages] every can't be under \"5s\"",
+                "line 30: [screen] card \"blue\" is not like \"#000000\"",
+                "line 31: [screen] stats is a number, but has to be true or false",
+                "line 32: [clcok] there is no section called \"clcok\". Did you mean \"clock\"?",
+            ],
+            "{all}"
+        );
+        // Every line that isn't TOML, too.
+        let broken = error(
+            "[modules]\nenabled = [\"date\"]\n[date]\nx = = 1\ny = 5 5\nsize = 1\nsize = 2\n",
+        );
+        assert_eq!(broken.lines().count(), 3, "{broken}");
+        assert!(broken.starts_with("line 4: "), "{broken}");
+    }
+
+    #[test]
+    fn a_module_off_the_screen_gets_a_warning() {
+        let warn = |place: &str| {
+            let text = format!("[modules]\nenabled = ['date']\n[date]\nsize = 10\n{place}");
+            warnings(&parse(&text).unwrap()).join("\n")
+        };
+        for fine in [
+            "x = '50%'\ny = 5000",
+            "x = '100%'\ny = '100%'\nanchor = 'bottom-right'",
+            "x = 0\ny = 0\nanchor = 'top-left'",
+        ] {
+            assert_eq!(warn(fine), "");
+        }
+        assert!(warn("x = '150%'\ny = 1").starts_with("[date] x puts it off"));
+        assert!(warn("x = 1\ny = '-5%'").starts_with("[date] y puts it off"));
+        assert!(warn("x = '100%'\ny = 1\nanchor = 'left'").contains("x puts"));
+        assert!(warn("x = 1\ny = 0\nanchor = 'bottom'").contains("y puts"));
+    }
+
+    #[test]
     fn mistakes_leave_out_values() {
         let quote = "[home-assistant]\nurl = 'x'\ntoken = \"secret\nx = 1\n";
         let error_text = error(quote);
@@ -746,7 +863,7 @@ mod tests {
                 format!("[modules]\nenabled = ['weather']\n[weather]\n{place}\nlatitude = {value}");
             let error = error(&weather);
             assert!(
-                error.contains("expected f64") && !error.contains("12.345"),
+                error.contains("has to be a number") && !error.contains("12.345"),
                 "{error}"
             );
         }
@@ -788,14 +905,14 @@ mod tests {
         check(&format!("[modules]\n{without_modules}"), Path::new("m")).unwrap();
         // A label that forgot its place is still a section of its own.
         let forgot = "[pages.a]\nenabled = ['date.b']\n[date.b]\ncolor = '#fff'";
-        assert!(error(forgot).contains("[date.b] missing field `x`"));
+        assert!(error(forgot).contains("[date.b] x is missing"));
     }
 
     #[test]
     fn mistakes_in_pages_are_named() {
         let on = format!("[modules]\nenabled = ['date']\n{DATE}[clock]\n{PLACE}");
         for (pages, says) in [
-            ("every = '4s'", "[pages] every is \"4s\""),
+            ("every = '4s'", "[pages] every can't be under"),
             ("every = '-1m'", "[pages] every"),
             (
                 "every = 30",
@@ -803,7 +920,7 @@ mod tests {
             ),
             ("every = '99999999h'", "a year"),
             ("evry = '1m'", "no setting \"evry\""),
-            ("[pages.a]", "[pages.a] missing field `enabled`"),
+            ("[pages.a]", "[pages.a] enabled is missing"),
             (
                 "[pages.a]\nenabled = ['date']",
                 "[pages.a] \"date\" is in [modules]",
@@ -838,7 +955,7 @@ mod tests {
             ),
             (
                 "[pages.a]\nenabled = []\nstay = '5s'",
-                "[pages.a] unknown field `stay`",
+                "[pages.a] there is no setting called \"stay\"",
             ),
             ("[pages.'a b']\nenabled = []", "\"a b\" has to be made of"),
         ] {
@@ -846,7 +963,7 @@ mod tests {
             assert!(error.contains(says), "{error}");
         }
         assert!(error("[pages]\nevery = '1m'").contains("no [modules] section"));
-        assert!(error("[modules]").contains("missing field `enabled`"));
+        assert!(error("[modules]").contains("enabled is missing"));
         assert!(error("pages = 1").contains("[pages]"));
     }
 
@@ -859,7 +976,7 @@ mod tests {
         assert_eq!(language("en"), Ok("en"));
         let error = language("xx").unwrap_err();
         assert!(
-            error.starts_with("[screen] ") && error.contains("en"),
+            error.starts_with("line 4: [screen] ") && error.contains("en"),
             "{error}"
         );
         let none = parse("[modules]\nenabled = []").unwrap();
@@ -885,8 +1002,11 @@ mod tests {
             (with("brightness = 30"), "needs screen = \"dim\""),
             (with("screen = 'dim'\nbrightness = 4"), "from 5 to 95"),
             (with("screen = 'dim'\nbrightness = nan"), "from 5 to 95"),
-            (with("screen = 'dark'"), "unknown variant `dark`"),
-            (read("from = '23:00'"), "missing field `to`"),
+            (
+                with("screen = 'dark'"),
+                "screen is \"dark\", but can only be",
+            ),
+            (read("from = '23:00'"), "to is missing"),
             (read("from = '23'\nto = '07:00'"), "from is \"23\""),
             (
                 read("from = 'sunset'\nto = '07:00'"),
@@ -907,7 +1027,7 @@ mod tests {
         ] {
             let error = settings.unwrap_err();
             assert!(
-                error.starts_with("[night] ") && error.contains(says),
+                error.contains(": [night] ") && error.contains(says),
                 "{error}"
             );
         }

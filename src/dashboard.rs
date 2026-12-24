@@ -158,7 +158,7 @@ fn load(s: &mut State, text: &Text, tx: &mut Tx) {
     let applied = text
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|text| config::parse(text))
+        .and_then(|text| config::check(text, &s.path))
         .and_then(|config| apply(s, config, tx));
     match &applied {
         Ok(()) => println!("showing {}", s.path.display()),

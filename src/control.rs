@@ -210,7 +210,8 @@ fn pass_on(order: Order, orders: &Sender<Asked>, waker: &Waker) -> Reply {
 
 /// Gives an order to the mantel that is running.
 pub fn send(order: &Order) -> Reply {
-    send_to(&path()?, order)
+    let path = path().map_err(|e| format!("cannot reach mantel: {e}"))?;
+    send_to(&path, order)
 }
 
 fn send_to(path: &Path, order: &Order) -> Reply {

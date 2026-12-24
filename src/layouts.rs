@@ -1,5 +1,7 @@
 //! The example layouts that `mantel init <layout>` writes.
 
+use crate::mistakes::unknown;
+
 const LAYOUTS: [(&str, &str); 5] = [
     ("family", include_str!("layouts/family.toml")),
     ("desk", include_str!("layouts/desk.toml")),
@@ -10,10 +12,9 @@ const LAYOUTS: [(&str, &str); 5] = [
 
 pub fn find(name: &str) -> Result<&'static str, String> {
     let layout = LAYOUTS.iter().find(|(known, _)| *known == name);
-    layout.map(|(_, text)| *text).ok_or_else(|| {
-        let names = LAYOUTS.map(|(known, _)| known).join(", ");
-        format!("there is no layout called {name:?}. The layouts are: {names}")
-    })
+    layout
+        .map(|(_, text)| *text)
+        .ok_or_else(|| unknown("layout", name, &LAYOUTS.map(|(known, _)| known)))
 }
 
 #[cfg(test)]

@@ -294,7 +294,7 @@ how the features before them were done.
 - [x] 14.2 Install and update it
 
 **15. Easier to set up**
-- [ ] 15.1 Better messages for typing mistakes
+- [x] 15.1 Better messages for typing mistakes
 - [ ] 15.2 `docs/settings.md`
 - [ ] 15.3 More example layouts
 

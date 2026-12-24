@@ -21,7 +21,8 @@ pub mod text;
 pub mod todo;
 pub mod weather;
 
-use crate::config::without_value;
+use crate::config::PLACE_KEYS;
+use crate::mistakes::explain;
 use crate::words::Words;
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
@@ -131,9 +132,7 @@ pub enum Wake {
 
 /// Reads a module's own settings.
 fn settings<T: DeserializeOwned>(section: Table) -> Result<T, String> {
-    section
-        .try_into()
-        .map_err(|e: toml::de::Error| without_value(&e))
+    section.try_into().map_err(|e| explain(&e, &PLACE_KEYS))
 }
 
 // Defaults that several modules share.

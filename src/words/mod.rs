@@ -8,6 +8,7 @@ mod it;
 mod nl;
 mod pt;
 
+use crate::mistakes::unknown;
 use de::DE;
 pub use en::EN;
 use es::ES;
@@ -124,8 +125,8 @@ pub static LANGUAGES: [&Words; 7] = [&EN, &DE, &ES, &FR, &IT, &NL, &PT];
 pub fn find(code: &str) -> Result<&'static Words, String> {
     let found = LANGUAGES.iter().find(|words| words.code == code);
     found.copied().ok_or_else(|| {
-        let known = LANGUAGES.map(|words| words.code).join(", ");
-        format!("there is no language {code:?}. The languages are: {known}")
+        let known = LANGUAGES.map(|words| words.code);
+        format!("language: {}", unknown("language", code, &known))
     })
 }
 

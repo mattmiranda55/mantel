@@ -8,6 +8,7 @@ mod control;
 mod dashboard;
 mod hours;
 mod layouts;
+mod mistakes;
 mod modules;
 mod night;
 mod pages;

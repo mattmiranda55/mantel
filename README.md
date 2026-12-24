@@ -545,8 +545,8 @@ this machine doesn't have it. It looks once a minute.
 
 ## Changes and mistakes
 
-Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and
-keeps the last layout that worked.
+Save the file and the screen changes. If there are mistakes in it, the screen names them with their lines and keeps
+the last layout that worked. `mantel check` does the same in the terminal, and warns about modules that are off the screen.
 
 ## Building it
 

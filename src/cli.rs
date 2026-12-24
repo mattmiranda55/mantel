@@ -1,6 +1,7 @@
 //! The commands.
 
 use crate::control::{self, Message, Order};
+use crate::mistakes::closest;
 use crate::modules::duration;
 use crate::night::Light;
 use crate::{config, dashboard, layouts, power, service, update};
@@ -44,6 +45,26 @@ Options:
   --windowed      open in a window, for run
 
 The dashboard rereads its config whenever you save it. Esc or q closes it.";
+
+/// The first word of each.
+const COMMANDS: [&str; 16] = [
+    "init",
+    "start",
+    "stop",
+    "reload",
+    "status",
+    "logs",
+    "check",
+    "page",
+    "screen",
+    "say",
+    "config",
+    "update",
+    "uninstall",
+    "run",
+    "help",
+    "version",
+];
 
 #[derive(Debug, PartialEq)]
 enum Command {
@@ -116,7 +137,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
     }
     let (command, used) = match words[..] {
         [] | ["help" | "--help" | "-h"] => (Command::Help, [false; 3]),
-        ["--version" | "-V"] => (Command::Version, [false; 3]),
+        ["version" | "--version" | "-V"] => (Command::Version, [false; 3]),
         ["init"] => (Command::Init { layout: None }, [false; 3]),
         ["init", layout] => {
             let layout = Some(layout.into());
@@ -142,7 +163,14 @@ fn parse(args: &[String]) -> Result<Command, String> {
             let config = config.clone();
             (Command::Run { config, windowed }, [true, true, false])
         }
-        _ => return Err(format!("there is no command {:?}", words.join(" "))),
+        [word, ..] => {
+            let whole = words.join(" ");
+            let meant = closest(word, &COMMANDS).filter(|meant| *meant != word);
+            let hint = meant.map(|meant| format!(". Did you mean {meant:?}?"));
+            let help = ". `mantel help` lists the commands";
+            let hint = hint.as_deref().unwrap_or(help);
+            return Err(format!("there is no command {whole:?}{hint}"));
+        }
     };
     let given = [
         ("--config", config.is_some()),
@@ -179,7 +207,10 @@ fn read(path: &Path) -> Result<String, String> {
 
 fn check(path: &Path) -> Result<(), String> {
     let config = config::check(&read(path)?, path)
-        .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))?;
+        .map_err(|e| format!("{} has mistakes:\n{e}", path.display()))?;
+    for warning in config::warnings(&config) {
+        eprintln!("mantel: {warning}");
+    }
     let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
     if turns_off
         && cfg!(target_os = "linux")
@@ -209,7 +240,7 @@ fn init(path: &Path, text: &str) -> Result<(), String> {
 }
 
 pub fn main(args: &[String]) -> Result<(), String> {
-    let command = parse(args).map_err(|e| format!("{e}. Run `mantel help` to see the commands"))?;
+    let command = parse(args)?;
     let or_default = |path: Option<PathBuf>| path.map_or_else(default_config, Ok);
     match command {
         Command::Help => println!("{HELP}"),
@@ -328,6 +359,24 @@ mod tests {
             "say Hi --clear",
         ] {
             assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn mistyped_commands_get_a_hint() {
+        let error = |line: &str| command(line).unwrap_err();
+        assert_eq!(
+            error("strat"),
+            "there is no command \"strat\". Did you mean \"start\"?"
+        );
+        assert!(error("uninstal now").ends_with("mean \"uninstall\"?"));
+        assert!(error("start now").ends_with("lists the commands"));
+        assert!(error("--nope").ends_with("lists the commands"));
+        for name in COMMANDS {
+            assert!(
+                name == "help" || name == "version" || HELP.contains(&format!("\n  {name} ")),
+                "{name}"
+            );
         }
     }
 

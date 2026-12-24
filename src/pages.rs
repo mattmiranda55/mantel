@@ -2,6 +2,7 @@
 
 use crate::config::Page;
 use crate::control::Turn;
+use crate::mistakes::unknown;
 use crate::modules::{OFFSET_MS, next_change};
 use jiff::{Timestamp, ZonedDateTime};
 
@@ -71,7 +72,7 @@ impl Pages {
         let index = if let Turn::To(name) = to {
             let names: Vec<_> = list.iter().map(|page| &*page.name).collect();
             let index = names.iter().position(|known| known == name);
-            index.ok_or_else(|| format!("there is no page {name:?}, only {}", names.join(", ")))?
+            index.ok_or_else(|| unknown("page", name, &names))?
         } else {
             let next = next_page(&list, self.current.as_deref(), now);
             let other = next.filter(|index| Some(&list[*index].name) != self.current.as_ref());
@@ -290,7 +291,10 @@ mod tests {
         // Outside its hours.
         assert_eq!(pick(Turn::To("c".into())).unwrap(), "c, 12:01:02 a");
         let unknown = pick(Turn::To("d".into())).unwrap_err();
-        assert_eq!(unknown, "there is no page \"d\", only a, b, c");
+        assert_eq!(
+            unknown,
+            "there is no page called \"d\". The pages are: a, b, c"
+        );
 
         pages.pick(&Turn::To("c".into()), &now).unwrap();
         assert_eq!(pages.names(), ["  a", "  b", "* c"]);
