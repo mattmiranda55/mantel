@@ -33,6 +33,8 @@ These are the owner's complaints about MagicMirror. Check designs against them.
     a module's section counts as a labelled section if it is enabled or has `x`, `y` or `size`. If not, it
     is a setting.
   - Let the user pick which parts of a module to show.
+- **Languages:** every word that mantel draws is in `src/words/`, one file for each language, and modules get
+  them in `Look` and `Poll`. Settings, commands, logs and errors stay in English.
 - **Pages:** `[pages.<name>] enabled` lists what is only on that page, and `[modules] enabled` what is on
   every page. `src/pages.rs` turns them by time, always two seconds past a round one.
   - A module off the screen is not polled, so it can't wake the app. Its `Fetch` goes on. Every module is

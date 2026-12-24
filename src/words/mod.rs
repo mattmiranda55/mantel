@@ -1,5 +1,10 @@
 //! Every word that mantel draws. What the services send themselves stays as they wrote it.
 
+mod de;
+mod en;
+
+use de::DE;
+pub use en::EN;
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, DateTime, Time};
 
@@ -82,7 +87,7 @@ impl Count {
 }
 
 /// Every language there is.
-pub static LANGUAGES: [&Words; 1] = [&EN];
+pub static LANGUAGES: [&Words; 2] = [&EN, &DE];
 
 pub fn find(code: &str) -> Result<&'static Words, String> {
     let found = LANGUAGES.iter().find(|words| words.code == code);
@@ -161,108 +166,6 @@ impl Words {
     }
 }
 
-pub static EN: Words = Words {
-    code: "en",
-
-    weekdays: [
-        ("Monday", "Mon"),
-        ("Tuesday", "Tue"),
-        ("Wednesday", "Wed"),
-        ("Thursday", "Thu"),
-        ("Friday", "Fri"),
-        ("Saturday", "Sat"),
-        ("Sunday", "Sun"),
-    ],
-    months: [
-        ("January", "Jan"),
-        ("February", "Feb"),
-        ("March", "Mar"),
-        ("April", "Apr"),
-        ("May", "May"),
-        ("June", "Jun"),
-        ("July", "Jul"),
-        ("August", "Aug"),
-        ("September", "Sep"),
-        ("October", "Oct"),
-        ("November", "Nov"),
-        ("December", "Dec"),
-    ],
-    am: "AM",
-    pm: "PM",
-    date: "%A, %B %-d",
-    short_date: "%b %-d",
-
-    today: "Today",
-    tomorrow: "Tomorrow",
-    until: "Until {}",
-
-    no_events: "No events",
-    no_games: "No games soon",
-
-    just_now: "now",
-    minutes_ago: Count("{} minute ago", "{} minutes ago"),
-    hours_ago: Count("{} hour ago", "{} hours ago"),
-    days_ago: Count("{} day ago", "{} days ago"),
-
-    feels_like: "Feels like {}",
-    weather: [
-        (0, "Clear"),
-        (1, "Mostly clear"),
-        (2, "Partly cloudy"),
-        (3, "Cloudy"),
-        (45, "Fog"),
-        (48, "Freezing fog"),
-        (51, "Light drizzle"),
-        (53, "Drizzle"),
-        (55, "Heavy drizzle"),
-        (56, "Light freezing drizzle"),
-        (57, "Freezing drizzle"),
-        (61, "Light rain"),
-        (63, "Rain"),
-        (65, "Heavy rain"),
-        (66, "Light freezing rain"),
-        (67, "Freezing rain"),
-        (71, "Light snow"),
-        (73, "Snow"),
-        (75, "Heavy snow"),
-        (77, "Snow grains"),
-        (80, "Light showers"),
-        (81, "Showers"),
-        (82, "Heavy showers"),
-        (85, "Light snow showers"),
-        (86, "Heavy snow showers"),
-        (95, "Thunderstorm"),
-        (96, "Thunderstorm with light hail"),
-        (97, "Heavy thunderstorm"),
-        (99, "Thunderstorm with hail"),
-    ],
-    weather_code: "Weather code {}",
-
-    time_until: "{time} until {name}",
-    is_today: "{} is today",
-    days: Count("{} day", "{} days"),
-    hours: Count("{} hour", "{} hours"),
-    minutes: Count("{} minute", "{} minutes"),
-
-    nothing_to_do: "Nothing to do",
-    more: "and {} more",
-
-    home: Home {
-        open: "Open",
-        closed: "Closed",
-        detected: "Detected",
-        clear: "Clear",
-        fine: "OK",
-        locked: "Locked",
-        unlocked: "Unlocked",
-        on: "On",
-        off: "Off",
-        home: "Home",
-        away: "Away",
-        missing: "not found",
-    },
-};
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,5 +193,37 @@ mod tests {
         };
         let at = "2026-12-24T09:05[UTC]".parse().unwrap();
         assert_eq!(odd.time("%A %a %%", &at), "50%B % %");
+    }
+
+    #[test]
+    fn every_language_is_whole() {
+        let at: ZonedDateTime = "2026-12-24T09:05[UTC]".parse().unwrap();
+        for words in LANGUAGES {
+            assert!(std::ptr::eq(find(words.code).unwrap(), words));
+            let date = words.time(words.date, &at);
+            assert!(date.contains("24") && !date.contains('%'), "{date}");
+            let counts = [
+                words.minutes_ago,
+                words.hours_ago,
+                words.days_ago,
+                words.days,
+                words.hours,
+                words.minutes,
+            ];
+            let templates = [
+                words.until,
+                words.feels_like,
+                words.weather_code,
+                words.is_today,
+                words.more,
+            ];
+            let counts = counts.iter().flat_map(|Count(one, many)| [*one, *many]);
+            for template in counts.chain(templates) {
+                assert_eq!(template.matches("{}").count(), 1, "{template}");
+            }
+            for slot in ["{time}", "{name}"] {
+                assert_eq!(words.time_until.matches(slot).count(), 1);
+            }
+        }
     }
 }

@@ -124,6 +124,10 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &W
     let start = event.start.to_zoned_datetime(zone.clone());
     let end = event.end.to_zoned_datetime(zone.clone());
     let until = |what: &str| fill(words.until, what);
+    let until_day = |date| {
+        let day = day_name(date, today, words);
+        until(&day.replace(words.tomorrow, &words.tomorrow.to_lowercase()))
+    };
     if event.start > now.timestamp() {
         let day = day_name(start.date(), today, words);
         return match time_format {
@@ -136,13 +140,13 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &W
         return if last <= today {
             words.today.into()
         } else {
-            until(&day_name(last, today, words))
+            until_day(last)
         };
     }
     match time_format {
         Some(format) if end.date() == today => until(&words.time(format, &end)),
         None if end.date() == today => words.today.into(),
-        _ => until(&day_name(end.date(), today, words)),
+        _ => until_day(end.date()),
     }
 }
 
@@ -301,7 +305,7 @@ mod tests {
         );
         assert_eq!(
             say("12-24T09:00", "12-25T10:00", false),
-            ["Until Tomorrow", "Until Tomorrow"]
+            ["Until tomorrow", "Until tomorrow"]
         );
     }
 }

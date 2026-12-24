@@ -217,7 +217,7 @@ impl Source {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::words::EN;
+    use crate::words::{EN, LANGUAGES};
 
     /// Hours from `start`, a midnight at the place, each with a temperature and a code.
     fn sample(zone: &str, start: &str, hours: &[(f64, u16)]) -> Forecast {
@@ -344,7 +344,9 @@ mod tests {
     #[test]
     fn every_code_has_a_sky_and_words() {
         let read: Vec<_> = (0..=200).filter(|code| sky(*code).is_some()).collect();
-        assert_eq!(read, EN.weather.map(|(code, _)| code));
+        for words in LANGUAGES {
+            assert_eq!(read, words.weather.map(|(code, _)| code), "{}", words.code);
+        }
         assert_eq!(EN.weather(61), "Light rain");
         assert_eq!(EN.weather(42), "Weather code 42");
         assert_eq!(
