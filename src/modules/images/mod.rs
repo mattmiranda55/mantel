@@ -18,7 +18,7 @@ use toml::Table;
 
 pub const KIND: Kind = Kind {
     name: "images",
-    private: &["key_id", "secret_key"],
+    private: &["folder", "key_id", "secret_key"],
     build,
 };
 

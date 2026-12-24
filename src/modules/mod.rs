@@ -140,6 +140,11 @@ fn day_name(date: Date, today: Date) -> String {
     }
 }
 
+/// Text with a soft shadow, to stay readable over a bright picture.
+fn shadowed(text: El, size: f32) -> El {
+    text.text_shadow(0.0, 0.0, size * 0.25, Color::BLACK.alpha(0.7))
+}
+
 /// Says why a module has nothing to show.
 fn problem(name: &str, why: &str, look: &Look) -> El {
     text(format!("[{name}] {why}"))

@@ -69,9 +69,14 @@ unless its own settings change.
 A module that uses the network calls `Fetch::start` in its first `poll` (`src/modules/fetch.rs`). It
 runs on its own thread, wakes the app when something arrives, retries a failure after a minute and
 stops when the module is dropped. Keep the fetching in its own file that knows nothing about Rune, as
-`weather/weather_gov.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` copies pictures to
-`~/.cache/mantel/images`, so they show offline.
+`weather/weather_gov.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` shows a
+folder on this machine, or with `link` a bucket, whose pictures it copies to `~/.cache/mantel/images` so
+they show offline.
 
+- `ImageCache` goes by path, so `images` evicts each picture after asking for it. Without that, an edited
+  file shows its old version.
+- `ImageCache::file_resized` turns photos by their EXIF tag. It refuses pictures over 8192 px on a side or
+  about 67 megapixels.
 - A public R2 link can't list a folder, so `images` needs the S3 API link and a read-only key.
 - Don't change anything big as a minute turns, because it would slow the flip. Use
   `next_change` or `OFFSET_MS`, which wait two seconds past it.

@@ -35,6 +35,7 @@ v0.1.0-beta.1 itself there is no `update` yet, so run the install command again 
 - `family`: weather, events and games over a large clock, with headlines below
 - `desk`: a smaller clock with weather and headlines, for a side monitor
 - `agenda`: a long list of events beside the time and the weather
+- `photos`: your own pictures from `~/Pictures` on the whole screen, with the time and date
 
 `mantel init` never overwrites a config, so rename yours first:
 
@@ -88,10 +89,11 @@ size = "36%"
 hours = 12                # or 24
 seconds = false
 color = "#ffffff"
+shadow = false            # true keeps it readable over pictures
 ```
 
-For split flaps that turn as the time changes, use `flip-clock` instead. It takes the same settings,
-except `color`.
+For split flaps that turn as the time changes, use `flip-clock` instead. It only takes
+`hours` and `seconds`. `date` also has `color` and `shadow`.
 
 ### Weather
 
@@ -182,7 +184,7 @@ so they can stop working without notice.
 
 `weather`, `news`, `calendar` and `sports` also take a `color`.
 
-### Pictures from an R2 or S3 bucket
+### Pictures
 
 ```toml
 [images]
@@ -190,17 +192,31 @@ x = "50%"
 y = "50%"
 size = "100%"
 layer = -1                # behind everything else
-link = "https://<account>.r2.cloudflarestorage.com/<bucket>"
-folder = "vacation"
-key_id = "..."
-secret_key = "..."
+folder = "~/Pictures/vacation"
 every = "30s"
 shape = "16:9"
 fit = "crop"              # or "whole", to show all of each picture
 ```
 
-`link` is the S3 API link in the bucket's settings. Use a key that can only read that bucket. For
-buckets outside R2, also set `region`. JPEG, PNG and WebP pictures work. New ones appear within an hour.
+`folder` starts with `/` or `~/`. Pictures in the folders inside it are shown too, and hidden files are
+skipped. New, changed and removed pictures are noticed within about a minute, so a USB drive can be plugged
+in later. Mantel only reads the folder.
+
+JPEG, PNG and WebP pictures work, up to 8192 pixels on a side. iPhone HEIC photos have to be exported as
+JPEG first.
+
+To show pictures from an R2 or other S3 bucket, add its link and key. `folder` is then a folder in the
+bucket, and leaving it out shows the whole bucket:
+
+```toml
+link = "https://<account>.r2.cloudflarestorage.com/<bucket>"
+folder = "vacation"
+key_id = "..."
+secret_key = "..."
+```
+
+`link` is the S3 API link in the bucket's settings. Use a key that can only read that bucket. For buckets
+outside R2, also set `region`. New pictures appear within an hour.
 
 ## Changes and mistakes
 

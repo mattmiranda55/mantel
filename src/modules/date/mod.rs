@@ -1,6 +1,6 @@
 //! `[date]`: the date, or anything else a time format can say.
 
-use super::{Kind, Look, Module, Poll, Update, Wake, color, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed};
 use jiff::ZonedDateTime;
 use jiff::fmt::strtime;
 use rune::{Color, El, TextStyle, text};
@@ -20,6 +20,8 @@ struct Settings {
     /// What to show, in strftime's codes.
     format: String,
     color: String,
+    /// For text over pictures.
+    shadow: bool,
 }
 
 impl Default for Settings {
@@ -27,6 +29,7 @@ impl Default for Settings {
         Self {
             format: "%A, %B %-d".into(),
             color: "#999999".into(),
+            shadow: false,
         }
     }
 }
@@ -34,6 +37,7 @@ impl Default for Settings {
 struct Date {
     format: String,
     color: Color,
+    shadow: bool,
     /// How often the text can change, in milliseconds.
     step: i64,
     shown: String,
@@ -55,6 +59,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Date {
         format,
         color,
+        shadow: s.shadow,
         step,
         shown: String::new(),
     }))
@@ -73,9 +78,14 @@ impl Module for Date {
     }
 
     fn view(&self, look: &Look) -> El {
-        text(self.shown.as_str())
+        let date = text(self.shown.as_str())
             .font(TextStyle::new(look.size, 500.0).family(look.font))
-            .color(self.color)
+            .color(self.color);
+        if self.shadow {
+            shadowed(date, look.size)
+        } else {
+            date
+        }
     }
 }
 

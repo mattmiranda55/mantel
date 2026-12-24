@@ -1,6 +1,6 @@
 //! `[clock]`: the time, as plain text.
 
-use super::{Kind, Look, Module, Poll, Update, Wake, color, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed};
 use rune::{Color, El, TextStyle, text};
 use serde::Deserialize;
 use toml::Table;
@@ -18,6 +18,8 @@ struct Settings {
     hours: u8,
     seconds: bool,
     color: String,
+    /// For text over pictures.
+    shadow: bool,
 }
 
 impl Default for Settings {
@@ -26,6 +28,7 @@ impl Default for Settings {
             hours: 12,
             seconds: false,
             color: "#ffffff".into(),
+            shadow: false,
         }
     }
 }
@@ -33,6 +36,7 @@ impl Default for Settings {
 struct Clock {
     format: &'static str,
     color: Color,
+    shadow: bool,
     /// How often it changes, in milliseconds.
     step: i64,
     shown: String,
@@ -50,6 +54,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Clock {
         format,
         color: color(&s.color)?,
+        shadow: s.shadow,
         step: if s.seconds { 1_000 } else { 60_000 },
         shown: String::new(),
     }))
@@ -72,7 +77,12 @@ impl Module for Clock {
         let style = TextStyle::new(look.size, 600.0)
             .features("'tnum' 1")
             .family(look.font);
-        text(self.shown.as_str()).font(style).color(self.color)
+        let time = text(self.shown.as_str()).font(style).color(self.color);
+        if self.shadow {
+            shadowed(time, look.size)
+        } else {
+            time
+        }
     }
 }
 

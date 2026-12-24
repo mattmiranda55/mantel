@@ -1,0 +1,32 @@
+# A picture frame: your photos on the whole screen, with the time and date in a corner.
+# To make it yours, change the folder.
+
+[modules]
+enabled = ["images", "clock", "date"]
+
+[images]
+x = "50%"
+y = "50%"
+size = "100%"
+layer = -1
+folder = "~/Pictures"     # JPEG, PNG and WebP pictures, also in the folders inside it
+every = "30s"
+shape = "16:9"            # your screen's
+fit = "crop"              # or "whole", to show all of each picture
+
+[clock]
+x = "3%"
+y = "92%"
+size = "15%"
+anchor = "bottom-left"
+hours = 12
+shadow = true
+
+[date]
+x = "3.3%"
+y = "94.7%"
+size = "3.6%"
+anchor = "bottom-left"
+format = "%A, %B %-d"
+color = "#ffffff"
+shadow = true
