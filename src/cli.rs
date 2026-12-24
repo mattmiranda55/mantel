@@ -27,6 +27,7 @@ Usage: mantel <command>
   say TEXT        show a text on the screen for 30 seconds, or --for 5m
   say --clear     take it off the screen
   ask QUESTION    have the assistant answer it on the screen
+  listen          have the assistant listen to its microphone, or stop
   config export   print the config without links, keys and other private things
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
@@ -50,7 +51,7 @@ Options:
 The dashboard rereads its config whenever you save it. Esc or q closes it.";
 
 /// The first word of each.
-const COMMANDS: [&str; 17] = [
+const COMMANDS: [&str; 18] = [
     "init",
     "start",
     "stop",
@@ -62,6 +63,7 @@ const COMMANDS: [&str; 17] = [
     "screen",
     "say",
     "ask",
+    "listen",
     "config",
     "update",
     "uninstall",
@@ -155,6 +157,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["reload"] => (Command::Reload, [false; 3]),
         ["status"] => (Command::Status, [false; 3]),
         ["page" | "screen", ..] => (Command::Order(Order::parse(&words.join(" "))?), [false; 3]),
+        ["listen"] => (Command::Order(Order::Listen), [false; 3]),
         ["update"] => (Command::Update, [false; 3]),
         ["uninstall"] => (Command::Uninstall, [false; 3]),
         ["logs"] => (Command::Logs { follow }, [false, false, true]),
@@ -350,6 +353,7 @@ mod tests {
             command("ask How far is --config -f?"),
             Ok(Command::Order(question))
         );
+        assert_eq!(command("listen"), Ok(Command::Order(Order::Listen)));
         assert!(command("ask").unwrap_err().contains("no question"));
         assert_eq!(command("init"), Ok(Command::Init { layout: None }));
         let layout = Some("desk".into());

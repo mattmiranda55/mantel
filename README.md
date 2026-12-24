@@ -182,6 +182,7 @@ With a touchscreen, or a mouse:
 
 - Swipe left or right to turn the page. It then stays for at least one `every`.
 - Tap `images` or `news` for the next picture or headline.
+- Tap the `assistant` to ask it something, if it has a microphone.
 - Tap a message from `mantel say` to take it away.
 - Tap a dark screen to turn it on for a minute.
 
@@ -200,6 +201,7 @@ mantel say "Dinner is ready"          # in the middle of the screen for 30 secon
 mantel say --for 5m "Dinner is ready"
 mantel say --clear
 mantel ask "How far away is the moon?"  # the assistant answers on the screen
+mantel listen             # the assistant listens to its microphone
 ```
 
 A page picked this way stays for at least one `every`, even outside its hours. A change waits up to three seconds if the
@@ -331,7 +333,8 @@ entities = [{ id = "sensor.living_room_temperature", name = "Living room" }]
 ```
 
 **An assistant.** What Claude or ChatGPT says to a prompt every morning, and to `mantel ask`. It needs an API key, and you
-pay the service for each answer.
+pay the service for each answer. With a microphone, you can also
+[tap it and ask](docs/settings.md#asking-by-voice).
 
 ```toml
 [assistant]

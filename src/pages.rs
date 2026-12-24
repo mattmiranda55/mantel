@@ -6,6 +6,9 @@ use crate::mistakes::unknown;
 use crate::modules::{OFFSET_MS, next_change};
 use jiff::{Timestamp, ZonedDateTime};
 
+/// How long to put off a turn at a time.
+const WAIT_MS: i64 = 10_000;
+
 #[derive(Default)]
 pub struct Pages {
     list: Vec<Page>,
@@ -96,6 +99,15 @@ impl Pages {
         let whole = now.timestamp().as_millisecond() + self.every_ms - 1;
         self.held_until = Some(next_change(whole, self.every_ms));
         self.plan(now);
+    }
+
+    /// Puts off a turn that is due, because somebody uses the page.
+    pub fn wait_if_due(&mut self, now: &ZonedDateTime) {
+        let now_ms = now.timestamp().as_millisecond();
+        if self.turns_at.is_some_and(|at| at <= now_ms) {
+            self.held_until = Some(next_change(now_ms, WAIT_MS));
+            self.plan(now);
+        }
     }
 
     /// The names of all pages, with a mark at the one on screen.
@@ -316,6 +328,18 @@ mod tests {
             unknown,
             "there is no page called \"d\". The pages are: a, b, c"
         );
+
+        // Somebody is using it when it is time to turn.
+        pages.pick(&Turn::To("c".into()), &now).unwrap();
+        pages.wait_if_due(&at("12:00:50"));
+        assert_eq!(
+            pages.turns_at,
+            Some(at("12:01:02").timestamp().as_millisecond())
+        );
+        pages.wait_if_due(&at("12:01:02"));
+        pages.turn_if_due(&at("12:01:02"));
+        assert_eq!(pages.current.as_deref(), Some("c"));
+        assert_eq!(follow(&mut pages, "12:01:02", 1), ["12:01:12 a"]);
 
         pages.pick(&Turn::To("c".into()), &now).unwrap();
         assert_eq!(pages.names(), ["  a", "  b", "* c"]);

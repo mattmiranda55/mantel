@@ -666,19 +666,63 @@ at = ["06:00"]
 | `prompt` | | What to ask it every day. Without it, there is nothing on the screen until somebody asks something. |
 | `at` | `["06:00"]` | When to ask the `prompt` again, on a 24-hour clock. It also asks when mantel starts. |
 | `web` | `false` | Lets it search the web, for news or the weather. |
+| `voice` | `false` | Shows a microphone to tap and ask. See below. |
+| `voice_key` | | An OpenAI key, to turn speech into text. Not needed with `service = "chatgpt"`. |
+| `voice_command` | | A command that turns speech into text on this machine instead. |
+| `microphone` | `"default"` | A name from `arecord -L`. |
 | `stay` | `"5m"` | How long the answer to a question stays, up to `"24h"`. |
 | `lines` | `8` | The most lines of an answer. It is asked to keep to that. |
 | `source` | `true` | Which service wrote it, and the websites it used. |
 | `color` | `"#ffffff"` | |
 
 To ask something, run `mantel ask "How far away is the moon?"` on the Pi. A question can follow up on the last ones while
-their answer is on the screen. If the assistant is on another page, that page comes first. Mantel doesn't listen to a
-microphone, but a program that turns speech into text can run this command.
+their answer is on the screen. If the assistant is on another page, that page comes first, and
+stays until a minute after the answer.
+
+### Asking by voice
+
+This is new, and nobody has tried it with a real microphone yet.
+
+```toml
+[assistant]
+x = "50%"
+y = "80%"
+size = "3%"
+service = "claude"
+key = "..."
+voice = true
+voice_key = "..."
+```
+
+Tap the module, or run `mantel listen` from a button, and ask. It stops listening after a pause of a second and a half,
+at the next tap, or after 30 seconds. The microphone is off at all other times, and there is no word that wakes it.
+
+It records with `arecord`, which `sudo apt install alsa-utils` installs. If it says that it can't record, look for your
+microphone in `arecord -L`, and set `microphone` to a name like `"plughw:CARD=Device,DEV=0"`.
+
+Claude doesn't turn speech into text, so that takes OpenAI or a program on the Pi. Such a program gets the path of a WAV
+file after its command, and prints the text. With [whisper.cpp](https://github.com/ggml-org/whisper.cpp), for example:
+
+```toml
+[assistant]
+x = "50%"
+y = "80%"
+size = "3%"
+service = "claude"
+key = "..."
+voice = true
+voice_command = "~/whisper.cpp/build/bin/whisper-cli -m ~/whisper.cpp/models/ggml-base.en.bin -nt -np -f"
+```
+
+It has a minute for that. Small models are faster and make more mistakes.
+
+### Cost and privacy
 
 - **It costs money.** You pay the service for each answer, and more with `web`. A subscription to Claude or ChatGPT
   doesn't include the API. Set a spending limit where you got the key.
 - **What it sends:** your prompt or question, the language of the screen, and the date and time. Nothing else that is on
-  the screen. Your agreement with the service says how long it keeps that. ChatGPT is asked not to store it.
+  the screen. With `voice`, OpenAI also gets the recording, unless there is a `voice_command`. Mantel doesn't keep
+  recordings. Your agreement with the service says how long it keeps that. ChatGPT is asked not to store it.
 - Answers can be wrong.
 
 ## script

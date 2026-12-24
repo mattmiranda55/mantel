@@ -21,7 +21,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 ## Agreed design
 
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
-  `uninstall`, `page`, `screen`, `say`, `ask`, `config export`. A systemd user service handles login start and crash restarts.
+  `uninstall`, `page`, `screen`, `say`, `ask`, `listen`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy without links, keys, locations, texts and commands.
 - **Live reload:** a bad edit shows the errors and keeps the last working layout. `src/mistakes.rs` words them and
@@ -133,6 +133,9 @@ location in them. Mask those before printing anything from there.
 - `assistant` sends plain requests to Claude and ChatGPT, because Claude's SDK would add an async runtime and 39 packages.
   Every answer costs money, so `Api::ask` only returns an `Err` that `Fetch` tries again after a minute if nobody
   was paid. Never log a key, a prompt or a question.
+- `assistant/ear.rs` records with `arecord`, because reading the sound card from Rust needs a C library to build. `judge`
+  decides from the loudness alone when a question is over. Only record between a tap and the end of the question, with
+  "Listening" on the screen. `hide` ends it. A module that is in use returns true for `is_busy`, so that its page stays.
 - Team logos are trademarked, so they are downloaded to `~/.cache/mantel/logos`. Don't commit them.
 - iCloud sends some calendars gzipped without being asked, so `ureq` needs its `gzip` feature.
 

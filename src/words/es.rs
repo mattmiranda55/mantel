@@ -127,6 +127,10 @@ pub static ES: Words = Words {
     more: "y {} más",
     new_version: "Ya está mantel {}. Se instala con `mantel update`",
 
+    tap_to_ask: "Toca para preguntar",
+    listening: "Escuchando...",
+    heard_nothing: "No he oído nada",
+
     temperature: "Temperatura",
     memory: "Memoria",
     disk: "Disco",

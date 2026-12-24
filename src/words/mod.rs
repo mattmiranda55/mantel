@@ -85,6 +85,11 @@ pub struct Words {
     pub more: &'static str,
     pub new_version: &'static str,
 
+    /// For the assistant and its microphone.
+    pub tap_to_ask: &'static str,
+    pub listening: &'static str,
+    pub heard_nothing: &'static str,
+
     pub temperature: &'static str,
     pub memory: &'static str,
     pub disk: &'static str,

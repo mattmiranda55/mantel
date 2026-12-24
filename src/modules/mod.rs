@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod clock;
 pub mod countdown;
 pub mod date;
+mod drawing;
 mod fetch;
 pub mod flip_clock;
 pub mod home_assistant;
@@ -82,6 +83,11 @@ pub trait Module {
 
     /// Takes a question from `mantel ask`. Only the assistant gets one.
     fn ask(&mut self, _question: &str) {}
+
+    /// Whether its page has to stay, because somebody is using it.
+    fn is_busy(&self, _now_ms: i64) -> bool {
+        false
+    }
 
     /// Called when a finger taps the module. Returns whether that did anything.
     fn tap(&mut self) -> bool {

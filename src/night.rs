@@ -47,6 +47,13 @@ impl Watch {
         self.woken_until = Some(calm(now.timestamp().as_millisecond() + AWAKE_MS));
     }
 
+    /// Keeps the screen on for longer if a touch turned it on, because somebody is using it.
+    pub fn stay_awake(&mut self, now: &ZonedDateTime) {
+        if self.woken_until.is_some() {
+            self.wake(now);
+        }
+    }
+
     /// Turns the screen on or off, or leaves it to the clock.
     pub fn switch(&mut self, on: Option<bool>) {
         self.by_hand = on;

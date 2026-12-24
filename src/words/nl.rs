@@ -127,6 +127,10 @@ pub static NL: Words = Words {
     more: "en nog {}",
     new_version: "mantel {} is uit. `mantel update` installeert het",
 
+    tap_to_ask: "Tik om iets te vragen",
+    listening: "Ik luister...",
+    heard_nothing: "Ik heb niets gehoord",
+
     temperature: "Temperatuur",
     memory: "Geheugen",
     disk: "Schijf",

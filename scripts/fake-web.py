@@ -391,9 +391,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         link = urlsplit(self.path)
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        body = self.rfile.read(int(self.headers["Content-Length"]))
         if mode == "errors":
             return self.reply(500, "broken on purpose")
+        if link.path.endswith("/audio/transcriptions"):
+            return self.reply(200, json.dumps({"text": "How far away is the moon?"}))
+        body = json.loads(body)
         text = json.dumps(assistant(body, "anthropic" in link.path))
         self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
 

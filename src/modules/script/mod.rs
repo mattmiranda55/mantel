@@ -1,6 +1,6 @@
 //! `[script]`: what a command prints.
 
-mod run;
+pub mod run;
 
 use super::fetch::Fetch;
 use super::{

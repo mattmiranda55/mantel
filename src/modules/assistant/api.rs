@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 use ureq::http::HeaderValue;
-use ureq::{Agent, Error, Timeout};
+use ureq::typestate::WithBody;
+use ureq::{Agent, Error, RequestBuilder, Timeout};
 
 /// The most that an answer can take, with the thinking before it.
 const MOST_TOKENS: u32 = 16_000;
@@ -163,16 +164,51 @@ impl Api {
         Ok(reply.and_then(|reply| read_chatgpt(&reply)))
     }
 
+    /// Turns a recording into text, with a service that only OpenAI has.
+    pub fn transcribe(&self, wav: &[u8], language: &str) -> Result<String, String> {
+        // Something that no recording has in it.
+        let edge = "mantel-7d0c1e5b94f2a638";
+        let mut form = Vec::with_capacity(wav.len() + 1_000);
+        for (name, value) in [
+            ("model", "gpt-transcribe"),
+            ("response_format", "json"),
+            ("languages[]", language),
+        ] {
+            form.extend(
+                format!(
+                    "--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+                )
+                .bytes(),
+            );
+        }
+        form.extend(
+            format!(
+                "--{edge}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"question.wav\"\r\n\
+                 Content-Type: audio/wav\r\n\r\n"
+            )
+            .bytes(),
+        );
+        form.extend(wav);
+        form.extend(format!("\r\n--{edge}--\r\n").bytes());
+        let request = self
+            .agent
+            .post("https://api.openai.com/v1/audio/transcriptions")
+            .header("authorization", self.key.clone())
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={edge}"),
+            );
+        let reply = self.send(request, &form).flatten()?;
+        let text = reply["text"].as_str();
+        text.map(str::to_owned)
+            .ok_or("ChatGPT sent no text for the recording".into())
+    }
+
     fn post(&self, link: &str, body: &Value) -> Result<Result<Value, String>, String> {
-        let name = self.service.name();
         let request = self
             .agent
             .post(link)
-            .config()
-            .http_status_as_error(false)
-            // The key must not follow one to another server.
-            .max_redirects(0)
-            .build();
+            .header("content-type", "application/json");
         let request = match self.service {
             Service::Claude => request
                 .header("x-api-key", self.key.clone())
@@ -184,16 +220,31 @@ impl Api {
         } else {
             request
         };
-        let sent = request
-            .header("content-type", "application/json")
-            .send(body.to_string());
-        let mut response = match sent {
+        self.send(request, body.to_string().as_bytes())
+    }
+
+    /// The outer error is for what nobody was paid for, as in `ask`.
+    fn send(
+        &self,
+        request: RequestBuilder<WithBody>,
+        body: &[u8],
+    ) -> Result<Result<Value, String>, String> {
+        let name = self.service.name();
+        let host = request.uri_ref().and_then(|link| link.host());
+        let host = host.expect("the links are above").to_owned();
+        let request = request
+            .config()
+            .http_status_as_error(false)
+            // The key must not follow one to another server.
+            .max_redirects(0)
+            .build();
+        let mut response = match request.send(body) {
             Ok(response) => response,
             Err(Error::Timeout(Timeout::Connect | Timeout::Resolve)) => {
-                return Err(format!("cannot reach {}", host(link)));
+                return Err(format!("cannot reach {host}"));
             }
             Err(Error::Timeout(_)) => return Ok(Err(format!("{name} took too long"))),
-            Err(e) => return Err(format!("cannot reach {}: {e}", host(link))),
+            Err(e) => return Err(format!("cannot reach {host}: {e}")),
         };
         let status = response.status().as_u16();
         let text = match response.body_mut().read_to_string() {

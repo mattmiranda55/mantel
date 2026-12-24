@@ -169,12 +169,23 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
             s.message = None;
             Ok(Vec::new())
         }
-        Order::Ask(question) => ask(s, question, now).map(|()| Vec::new()),
+        Order::Ask(question) => {
+            let ask = |module: &mut dyn Module| {
+                module.ask(question);
+                true
+            };
+            to_assistant(s, now, ask).map(|()| Vec::new())
+        }
+        Order::Listen => to_assistant(s, now, |module| module.tap()).map(|()| Vec::new()),
     }
 }
 
-/// Gives a question to an assistant, and turns to its page if none is on the screen.
-fn ask(s: &mut State, question: &str, now: &ZonedDateTime) -> Result<(), String> {
+/// Asks something of an assistant, and turns to its page if none is on the screen.
+fn to_assistant(
+    s: &mut State,
+    now: &ZonedDateTime,
+    ask: impl FnOnce(&mut dyn Module) -> bool,
+) -> Result<(), String> {
     if s.night.light() == Light::Off {
         return Err("the screen is off. `mantel screen on` turns it on".into());
     }
@@ -191,12 +202,14 @@ fn ask(s: &mut State, question: &str, now: &ZonedDateTime) -> Result<(), String>
     let shown = all
         .get_mut(here.unwrap_or(0))
         .ok_or("the assistant is off the screen now, because of its `when`")?;
+    if !ask(&mut *shown.module) {
+        return Err("the assistant only listens with `voice = true`".into());
+    }
     if here.is_none() {
         let page = s.pages.page_with(&shown.entry.name);
         let page = page.expect("a module that isn't shown is on another page");
         s.pages.pick(&Turn::To(page), now)?;
     }
-    shown.module.ask(question);
     Ok(())
 }
 
@@ -362,6 +375,13 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.polled.as_ref().is_some_and(jumped) {
         s.pages.look_again(&now);
         s.night.look_again(&now);
+    }
+    let busy = |shown: &Shown| shown.on == Some(true) && shown.module.is_busy(now_ms);
+    if let Some(busy) = s.modules.iter().find(|shown| busy(shown)) {
+        s.night.stay_awake(&now);
+        if s.pages.page_with(&busy.entry.name).is_some() {
+            s.pages.wait_if_due(&now);
+        }
     }
     s.pages.turn_if_due(&now);
     s.night.look_if_due(&now);

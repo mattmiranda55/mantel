@@ -2,6 +2,7 @@
 
 mod moon;
 
+use super::drawing::Drawing;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, next_midnight,
     settings, time_in, time_zone, twelve, white, yes,
@@ -9,7 +10,6 @@ use super::{
 use crate::sun::{self, Day, Place};
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
-use moon::Moon;
 use rune::{Align, Color, El, TextStyle, col, row, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -56,7 +56,7 @@ struct Shown {
     sun: Day,
     /// From 0 for new.
     phase: usize,
-    moon: Moon,
+    moon: Drawing,
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
@@ -83,7 +83,7 @@ impl Shown {
         Ok(Self {
             sun: sun::day(place, date, zone)?,
             phase: sun::moon_phase(date, zone)?,
-            moon: Moon::new(angle, place.latitude < 0.0, cx.waker),
+            moon: Drawing::new(moon::svg(angle, place.latitude < 0.0), cx.waker),
             now,
         })
     }

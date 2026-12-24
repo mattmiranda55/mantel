@@ -36,6 +36,8 @@ pub enum Order {
     Clear,
     /// For the assistant.
     Ask(String),
+    /// Has the assistant listen to the microphone, or ends that.
+    Listen,
 }
 
 /// Shows a text in the middle of the screen for a while.
@@ -58,7 +60,8 @@ impl Message {
     }
 }
 
-fn one_line(text: &str, longest: usize) -> Result<String, String> {
+/// Takes out line breaks, extra spaces and control characters.
+pub fn one_line(text: &str, longest: usize) -> Result<String, String> {
     let printed = |c: &char| !c.is_control();
     let words = text
         .split_whitespace()
@@ -114,6 +117,7 @@ impl Order {
                     .map_err(|_| "a message needs its seconds first")?;
                 Self::Say(Message::new(&words[2..].join(" "), seconds)?)
             }
+            ["listen"] => Self::Listen,
             ["ask", ..] => Self::ask(&words[1..].join(" "))?,
             ["page", ..] => return Err("page takes one name".into()),
             ["screen", ..] => return Err("screen needs on, off or auto".into()),
@@ -136,6 +140,7 @@ impl fmt::Display for Order {
             Self::Say(message) => write!(f, "say {} {}", message.seconds, message.text),
             Self::Clear => write!(f, "say"),
             Self::Ask(question) => write!(f, "ask {question}"),
+            Self::Listen => write!(f, "listen"),
         }
     }
 }
@@ -155,9 +160,14 @@ impl Asked {
     }
 }
 
-fn path() -> Result<PathBuf, String> {
+/// Where to keep things that only this user can see, and only until they log out.
+pub fn folder() -> Result<PathBuf, String> {
     let folder = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
-    Ok(PathBuf::from(folder).join("mantel.sock"))
+    Ok(folder.into())
+}
+
+fn path() -> Result<PathBuf, String> {
+    Ok(folder()?.join("mantel.sock"))
 }
 
 /// Takes orders from now on, on threads that wake the app.
@@ -317,6 +327,7 @@ mod tests {
             Order::Screen(Switch::Off),
             Order::Screen(Switch::Auto),
             Order::Ask("How far is the moon?".into()),
+            Order::Listen,
             Order::Say(Message::new("Dinner\n is\tready ✓", 30).unwrap()),
             Order::Clear,
         ] {
