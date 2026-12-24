@@ -259,7 +259,7 @@ how the features before them were done.
 **7. Languages**
 - [x] 7.1 Move every word on screen to one place
 - [x] 7.2 Dates in the chosen language
-- [ ] 7.3 The other languages
+- [x] 7.3 The other languages
 
 **8. For new users**
 - [ ] 8.1 Script recipes

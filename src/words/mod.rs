@@ -6,6 +6,7 @@ mod es;
 mod fr;
 mod it;
 mod nl;
+mod pt;
 
 use de::DE;
 pub use en::EN;
@@ -15,6 +16,7 @@ use it::IT;
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, DateTime, Time};
 use nl::NL;
+use pt::PT;
 
 /// The words of a language. `{}` stands for a number, a day, a time or a name.
 #[derive(Clone, Copy)]
@@ -95,7 +97,7 @@ impl Count {
 }
 
 /// Every language there is.
-pub static LANGUAGES: [&Words; 6] = [&EN, &DE, &ES, &FR, &IT, &NL];
+pub static LANGUAGES: [&Words; 7] = [&EN, &DE, &ES, &FR, &IT, &NL, &PT];
 
 pub fn find(code: &str) -> Result<&'static Words, String> {
     let found = LANGUAGES.iter().find(|words| words.code == code);
