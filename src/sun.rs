@@ -37,15 +37,15 @@ pub struct Day {
 
 /// The time in Julian centuries since the start of 2000.
 fn centuries(at: Timestamp) -> f64 {
-    (at.as_millisecond() as f64 / 86_400_000.0 - 10_957.5) / 36_525.0
+    (at.as_millisecond() as f64 / 86_400_000.0 - 10957.5) / 36525.0
 }
 
 /// How high the sun is, in degrees, by NOAA's equations:
 /// https://gml.noaa.gov/grad/solcalc/calcdetails.html
 fn height(place: Place, at: Timestamp) -> f64 {
     let t = centuries(at);
-    let mean_longitude = (280.46646 + t * (36_000.76983 + t * 0.0003032)).to_radians();
-    let anomaly = (357.52911 + t * (35_999.05029 - t * 0.0001537)).to_radians();
+    let mean_longitude = (280.46646 + t * (36000.76983 + t * 0.0003032)).to_radians();
+    let anomaly = (357.52911 + t * (35999.05029 - t * 0.0001537)).to_radians();
     let eccentricity = 0.016708634 - t * (0.000042037 + t * 0.0000001267);
     let center = anomaly.sin() * (1.914602 - t * (0.004817 + t * 0.000014))
         + (2.0 * anomaly).sin() * (0.019993 - t * 0.000101)
@@ -132,9 +132,9 @@ pub fn day(place: Place, date: Date, zone: &TimeZone) -> Result<Day, jiff::Error
 /// From chapter 48 of Meeus's Astronomical Algorithms.
 pub fn moon(at: Timestamp) -> f64 {
     let t = centuries(at);
-    let from_sun = 297.8501921 + t * (445_267.1114034 - t * 0.0018819);
-    let sun = 357.5291092 + t * 35_999.0502909;
-    let moon = 134.9633964 + t * (477_198.8675055 + t * 0.0087414);
+    let from_sun = 297.8501921 + t * (445267.1114034 - t * 0.0018819);
+    let sun = 357.5291092 + t * 35999.0502909;
+    let moon = 134.9633964 + t * (477198.8675055 + t * 0.0087414);
     let sin = |degrees: f64| degrees.to_radians().sin();
     let along = from_sun + 6.289 * sin(moon) - 2.1 * sin(sun)
         + 1.274 * sin(2.0 * from_sun - moon)
