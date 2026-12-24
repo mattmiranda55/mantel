@@ -26,6 +26,7 @@ use crate::mistakes::explain;
 use crate::words::Words;
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ToSpan};
 use rune::{Align, Color, El, Family, TextStyle, Tx, Waker};
 use serde::Deserialize;
@@ -222,6 +223,24 @@ fn clock_format(hours: u8) -> Result<&'static str, String> {
         12 => Ok("%-I:%M %p"),
         24 => Ok("%H:%M"),
         _ => Err(format!("hours is {hours}, but can only be 12 or 24")),
+    }
+}
+
+/// Finds a time zone by its name, like "Europe/Paris".
+fn time_zone(name: Option<&str>) -> Result<Option<TimeZone>, String> {
+    let find = |name: &str| {
+        TimeZone::get(name).map_err(|_| {
+            format!("timezone is {name:?}, but has to be a name like \"Europe/Paris\"")
+        })
+    };
+    name.map(find).transpose()
+}
+
+/// The time in that zone, or in this machine's.
+fn time_in(zone: &Option<TimeZone>, now: &ZonedDateTime) -> ZonedDateTime {
+    match zone {
+        Some(zone) => now.with_time_zone(zone.clone()),
+        None => now.clone(),
     }
 }
 

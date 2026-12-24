@@ -1,9 +1,12 @@
 //! `[date]`: the date, or anything else a time format can say.
 
-use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed};
+use super::{
+    Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed, time_in, time_zone,
+};
 use crate::words::EN;
 use jiff::ZonedDateTime;
 use jiff::fmt::strtime;
+use jiff::tz::TimeZone;
 use rune::{Color, El, TextStyle, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -20,6 +23,8 @@ pub const KIND: Kind = Kind {
 struct Settings {
     /// What to show, in strftime's codes. Without it, the language's usual date.
     format: Option<String>,
+    /// Another time zone than this machine's, like "Europe/Paris".
+    timezone: Option<String>,
     color: String,
     /// For text over pictures.
     shadow: bool,
@@ -29,6 +34,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             format: None,
+            timezone: None,
             color: "#999999".into(),
             shadow: false,
         }
@@ -37,6 +43,7 @@ impl Default for Settings {
 
 struct Date {
     format: Option<String>,
+    zone: Option<TimeZone>,
     color: Color,
     shadow: bool,
     /// How often the text can change, in milliseconds.
@@ -60,6 +67,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     };
     Ok(Box::new(Date {
         format,
+        zone: time_zone(s.timezone.as_deref())?,
         color,
         shadow: s.shadow,
         step,
@@ -70,7 +78,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 impl Module for Date {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let format = self.format.as_deref().unwrap_or(cx.words.date);
-        let shown = cx.words.time(format, cx.now);
+        let shown = cx.words.time(format, &time_in(&self.zone, cx.now));
         let changed = shown != self.shown;
         self.shown = shown;
         let ms = cx.now.timestamp().as_millisecond();

@@ -200,6 +200,10 @@ seconds = true
 
 [date]
 format = "%A, %B %-d"
+
+[date.tokyo]
+format = "Tokyo  %-I:%M %p"
+timezone = "Asia/Tokyo"
 ```
 
 **Weather.** The weather now, the next days and hours, and warnings.

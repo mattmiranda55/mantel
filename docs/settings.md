@@ -125,6 +125,7 @@ size = "36%"
 |---|---|---|
 | `hours` | `12` | `12` or `24`. |
 | `seconds` | `false` | Shows the seconds. |
+| `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 | `color` | `"#ffffff"` | |
 | `shadow` | `false` | Keeps it readable over pictures. |
 
@@ -144,6 +145,7 @@ hours = 24
 |---|---|---|
 | `hours` | `12` | `12` or `24`. |
 | `seconds` | `false` | Shows the seconds. |
+| `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 
 ## date
 
@@ -153,11 +155,19 @@ x = "50%"
 y = "69%"
 size = "4%"
 format = "%A, %B %-d"
+
+[date.tokyo]
+x = "50%"
+y = "76%"
+size = "3%"
+format = "Tokyo  %-I:%M %p"
+timezone = "Asia/Tokyo"
 ```
 
 | Setting | Default | |
 |---|---|---|
 | `format` | | What to show, in [strftime's codes](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications). Without it, the date is written the way its language does. |
+| `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 | `color` | `"#999999"` | |
 | `shadow` | `false` | Keeps it readable over pictures. |
 
@@ -246,11 +256,12 @@ longitude = -77.0353
 |---|---|---|
 | `latitude`, `longitude` | | The place. |
 | `hours` | `12` | `12` or `24`. |
+| `timezone` | | The time zone of the place, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 | `sun` | `true` | Sunrise and sunset. |
 | `moon` | `true` | A picture of the moon and its phase. |
 | `color` | `"#ffffff"` | |
 
-It works without a network. The times are right to about a minute for a flat horizon, and are in the time zone of your Pi.
+It works without a network. The times are right to about a minute for a flat horizon.
 
 ## news
 

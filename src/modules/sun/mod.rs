@@ -4,11 +4,11 @@ mod moon;
 
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, next_midnight,
-    settings, twelve, white, yes,
+    settings, time_in, time_zone, twelve, white, yes,
 };
 use crate::sun::{self, Day, Place};
 use jiff::ZonedDateTime;
-use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use moon::Moon;
 use rune::{Align, Color, El, TextStyle, col, row, text};
 use serde::Deserialize;
@@ -28,6 +28,8 @@ struct Settings {
     longitude: f64,
     #[serde(default = "twelve")]
     hours: u8,
+    /// Another time zone than this machine's, like "Europe/Paris".
+    timezone: Option<String>,
     /// Shows when the sun rises and sets.
     #[serde(default = "yes")]
     sun: bool,
@@ -41,6 +43,7 @@ struct Settings {
 struct Sun {
     place: Place,
     format: &'static str,
+    zone: Option<TimeZone>,
     show_sun: bool,
     show_moon: bool,
     color: Color,
@@ -49,7 +52,6 @@ struct Sun {
 
 /// Everything about one date.
 struct Shown {
-    date: Date,
     now: ZonedDateTime,
     sun: Day,
     /// From 0 for new.
@@ -65,6 +67,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Sun {
         place: Place::new(s.latitude, s.longitude)?,
         format: clock_format(s.hours)?,
+        zone: time_zone(s.timezone.as_deref())?,
         show_sun: s.sun,
         show_moon: s.moon,
         color: color(&s.color)?,
@@ -73,16 +76,15 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 }
 
 impl Shown {
-    fn on(date: Date, place: Place, cx: &Poll) -> Result<Self, jiff::Error> {
-        let zone = cx.now.time_zone();
+    fn on(now: ZonedDateTime, place: Place, cx: &Poll) -> Result<Self, jiff::Error> {
+        let (date, zone) = (now.date(), now.time_zone());
         let noon = date.at(12, 0, 0, 0).to_zoned_datetime(zone.clone())?;
         let angle = sun::moon(noon.timestamp());
         Ok(Self {
-            date,
-            now: cx.now.clone(),
             sun: sun::day(place, date, zone)?,
             phase: sun::moon_phase(date, zone)?,
             moon: Moon::new(angle, place.latitude < 0.0, cx.waker),
+            now,
         })
     }
 }
@@ -90,16 +92,16 @@ impl Shown {
 impl Module for Sun {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         // The date changes once the clock has flipped.
-        let flipped = cx.now - Duration::from_millis(OFFSET_MS as u64);
-        let date = flipped.date();
-        let old = self.shown.as_ref();
-        // The time zone can change as well.
-        let changed = old
-            .is_none_or(|shown| shown.date != date || shown.now.time_zone() != cx.now.time_zone());
-        if changed {
-            self.shown = Some(Shown::on(date, self.place, cx).expect("the date has a next one"));
-        }
+        let flipped = time_in(&self.zone, cx.now) - Duration::from_millis(OFFSET_MS as u64);
         let midnight = next_midnight(&flipped).timestamp();
+        let old = self.shown.as_ref().map(|shown| &shown.now);
+        // The time zone can change as well.
+        let changed = old.is_none_or(|old| {
+            old.date() != flipped.date() || old.time_zone() != flipped.time_zone()
+        });
+        if changed {
+            self.shown = Some(Shown::on(flipped, self.place, cx).expect("the date has a next one"));
+        }
         Update {
             changed,
             wake: Wake::At(midnight.as_millisecond() + OFFSET_MS),

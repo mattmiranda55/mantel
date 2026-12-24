@@ -1,6 +1,9 @@
 //! `[clock]`: the time, as plain text.
 
-use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed};
+use super::{
+    Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed, time_in, time_zone,
+};
+use jiff::tz::TimeZone;
 use rune::{Color, El, TextStyle, text};
 use serde::Deserialize;
 use toml::Table;
@@ -17,6 +20,8 @@ struct Settings {
     /// 12 or 24.
     hours: u8,
     seconds: bool,
+    /// Another time zone than this machine's, like "Europe/Paris".
+    timezone: Option<String>,
     color: String,
     /// For text over pictures.
     shadow: bool,
@@ -27,6 +32,7 @@ impl Default for Settings {
         Self {
             hours: 12,
             seconds: false,
+            timezone: None,
             color: "#ffffff".into(),
             shadow: false,
         }
@@ -35,6 +41,7 @@ impl Default for Settings {
 
 struct Clock {
     format: &'static str,
+    zone: Option<TimeZone>,
     color: Color,
     shadow: bool,
     /// How often it changes, in milliseconds.
@@ -53,6 +60,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     };
     Ok(Box::new(Clock {
         format,
+        zone: time_zone(s.timezone.as_deref())?,
         color: color(&s.color)?,
         shadow: s.shadow,
         step: if s.seconds { 1_000 } else { 60_000 },
@@ -62,7 +70,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 
 impl Module for Clock {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        let shown = cx.now.strftime(self.format).to_string();
+        let shown = time_in(&self.zone, cx.now)
+            .strftime(self.format)
+            .to_string();
         let changed = shown != self.shown;
         self.shown = shown;
         let ms = cx.now.timestamp().as_millisecond();
@@ -100,6 +110,12 @@ mod tests {
         );
         assert!(try_build("hours = 13").unwrap().contains("13"));
         assert!(try_build("color = 'blue'").unwrap().contains("blue"));
+        assert_eq!(try_build("timezone = 'Asia/Tokyo'"), None);
+        assert!(
+            try_build("timezone = 'Tokio'")
+                .unwrap()
+                .contains("Europe/Paris")
+        );
         assert!(try_build("hour = 24").unwrap().contains("hour"));
     }
 }

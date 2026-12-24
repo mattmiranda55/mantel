@@ -2,9 +2,10 @@
 
 mod cards;
 
-use super::{Kind, Look, Module, Poll, Update, Wake, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, settings, time_in, time_zone};
 use cards::{Digit, Faces, Hinge};
 use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
 use rune::{El, row};
 use serde::Deserialize;
 use std::time::Duration;
@@ -29,6 +30,8 @@ struct Settings {
     /// 12 or 24.
     hours: u8,
     seconds: bool,
+    /// Another time zone than this machine's, like "Europe/Paris".
+    timezone: Option<String>,
 }
 
 impl Default for Settings {
@@ -36,12 +39,14 @@ impl Default for Settings {
         Self {
             hours: 12,
             seconds: false,
+            timezone: None,
         }
     }
 }
 
 struct FlipClock {
     format: &'static str,
+    zone: Option<TimeZone>,
     /// How often it flips and how long before that to warm up, in milliseconds.
     step: i64,
     lead: i64,
@@ -53,7 +58,11 @@ struct FlipClock {
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
-    let Settings { hours, seconds } = settings(section)?;
+    let Settings {
+        hours,
+        seconds,
+        timezone,
+    } = settings(section)?;
     let format = match (hours, seconds) {
         (12, false) => "%I%M",
         (12, true) => "%I%M%S",
@@ -69,6 +78,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     };
     Ok(Box::new(FlipClock {
         format,
+        zone: time_zone(timezone.as_deref())?,
         step,
         lead,
         digits: Vec::new(),
@@ -107,7 +117,7 @@ impl FlipClock {
 
 impl Module for FlipClock {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        let ahead = cx.now + Duration::from_millis(self.lead as u64);
+        let ahead = time_in(&self.zone, cx.now) + Duration::from_millis(self.lead as u64);
         let ahead_ms = ahead.timestamp().as_millisecond();
         let wait = (self.lead - ahead_ms.rem_euclid(self.step)).max(0);
         let mut changed = self.update_digits(&ahead, cx.clock + wait as f64 / 1000.0);
