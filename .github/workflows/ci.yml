@@ -18,8 +18,11 @@ env:
 
 jobs:
   check:
-    # The same kind of processor as the Pi.
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      matrix:
+        # The first has the same kind of processor as the Pi.
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,8 +32,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: check-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: check-
+          key: check-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: check-${{ runner.arch }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked

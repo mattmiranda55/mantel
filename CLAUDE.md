@@ -47,7 +47,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with
   `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
   `Watch` also keeps what `mantel screen` asked for. Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.
-- **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
+- **Install:** `curl -fsSL <link>/install.sh | bash`. It runs on a 64-bit Pi and on x86_64. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
   There is no site yet, so the README links to the script on GitHub.
   `mantel update` runs the copy of that script that is built into the program, and refuses to run from
@@ -234,7 +234,7 @@ Push to `master` for now.
 
 `.github/workflows/ci.yml` lints and tests every push. To release, set `version` in `Cargo.toml`, run
 `cargo check` so that `Cargo.lock` follows, push, then push a tag of the same version. `release.yml`
-checks that they match, builds for the Pi, adds the licenses of everything inside (`scripts/licenses.sh`,
+checks that they match, builds for the Pi and for x86_64, tries each on a machine of its kind, adds the licenses of everything inside (`scripts/licenses.sh`,
 which fails for a license that `about.toml` doesn't accept) and publishes it. A version with a dash, like `0.2.0-beta.1`,
 becomes a pre-release.
 
