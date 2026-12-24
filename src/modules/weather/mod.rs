@@ -2,12 +2,15 @@
 
 mod forecast;
 mod icons;
+mod open_meteo;
+mod weather_gov;
 
 use super::fetch::Fetch;
 use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings};
-use forecast::{Day, Forecast, Period, Source};
+use forecast::{Day, Forecast, Period, Units};
 use icons::Icons;
 use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -26,6 +29,8 @@ const EVERY: Duration = Duration::from_secs(600);
 struct Settings {
     latitude: f64,
     longitude: f64,
+    #[serde(default)]
+    source: Source,
     #[serde(default)]
     units: Units,
     /// Shows the weather now.
@@ -65,16 +70,19 @@ fn white() -> String {
     "#ffffff".into()
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum Units {
+#[derive(Default, Deserialize)]
+enum Source {
     #[default]
-    Imperial,
-    Metric,
+    #[serde(rename = "weather.gov")]
+    WeatherGov,
+    #[serde(rename = "open-meteo")]
+    OpenMeteo,
 }
 
+type Get = Box<dyn Fn() -> Result<Forecast, String> + Send>;
+
 struct Weather {
-    source: Option<Source>,
+    get: Option<Get>,
     fetch: Option<Fetch<Forecast>>,
     icons: Option<Icons>,
     current: bool,
@@ -98,12 +106,18 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if !s.current && s.days == 0 {
         return Err("there is nothing to show with current off and days at 0".into());
     }
-    let units = match s.units {
-        Units::Imperial => "us",
-        Units::Metric => "si",
+    let get: Get = match s.source {
+        Source::WeatherGov => {
+            let source = weather_gov::Source::new(s.latitude, s.longitude, s.units);
+            Box::new(move || source.fetch())
+        }
+        Source::OpenMeteo => {
+            let source = open_meteo::Source::new(s.latitude, s.longitude, s.units);
+            Box::new(move || source.fetch())
+        }
     };
     Ok(Box::new(Weather {
-        source: Some(Source::new(s.latitude, s.longitude, units)),
+        get: Some(get),
         fetch: None,
         icons: None,
         current: s.current,
@@ -119,8 +133,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 impl Module for Weather {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let fetch = self.fetch.get_or_insert_with(|| {
-            let source = self.source.take().expect("this only starts once");
-            Fetch::start(KIND.name, cx.waker, EVERY, move |_| source.fetch())
+            let get = self.get.take().expect("this only starts once");
+            Fetch::start(KIND.name, cx.waker, EVERY, move |_| get())
         });
         self.icons.get_or_insert_with(|| Icons::new(cx.waker));
 
@@ -156,20 +170,21 @@ impl Module for Weather {
         };
         let now = self.now.timestamp();
         let current = forecast.now(now).filter(|_| self.current);
-        let skip = |day: &Day| !self.today && day.date <= self.now.date();
+        let today = forecast.today(now);
+        let skip = |day: &Day| !self.today && day.date <= today;
         let days = forecast.days(now).filter(|day| !skip(day)).take(self.days);
         if self.layout == Layout::Stacked {
             return col()
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
                 .children(current.map(|period| self.current(period, look)))
-                .children(days.map(|day| self.day_line(&day, look)));
+                .children(days.map(|day| self.day_line(&day, today, look)));
         }
         row()
             .items_center()
             .gap(look.size * 0.35)
             .children(current.map(|period| self.current(period, look)))
-            .children(days.map(|day| self.day(&day, look)))
+            .children(days.map(|day| self.day(&day, today, look)))
     }
 }
 
@@ -185,14 +200,14 @@ impl Weather {
 
     fn current(&self, period: &Period, look: &Look) -> El {
         let h = look.size;
-        let feels = period.feels_like.map(|t| format!("{t:.0}°"));
-        let feels = feels.filter(|feels| *feels != degrees(period));
+        let feels = period.feels_like.map(degrees);
+        let feels = feels.filter(|feels| *feels != degrees(period.temperature));
         let words = match feels {
             Some(feels) => format!("{}  ·  Feels like {feels}", period.words),
             None => period.words.clone(),
         };
         let words = col()
-            .child(self.text(degrees(period), h * 0.5, 600.0, look))
+            .child(self.text(degrees(period.temperature), h * 0.5, 600.0, look))
             .child(self.text(words, h * 0.17, 500.0, look).opacity(0.7));
         row()
             .items_center()
@@ -201,39 +216,35 @@ impl Weather {
             .child(words)
     }
 
-    fn name(&self, day: &Day) -> String {
-        if day.date == self.now.date() {
-            "Today".into()
-        } else {
-            day.date.strftime("%a").to_string()
-        }
-    }
-
-    fn day_line(&self, day: &Day, look: &Look) -> El {
+    fn day_line(&self, day: &Day, today: Date, look: &Look) -> El {
         let h = look.size;
         let part = |what: String| self.text(what, h * 0.24, 500.0, look);
         let degree = |what: String| part(what).w(h * 0.55).align(Align::End);
-        let low = day.night.map_or(String::new(), degrees);
+        let low = day
+            .night
+            .map_or(String::new(), |night| degrees(night.temperature));
         row()
             .items_center()
-            .child(part(self.name(day)).grow(1.0))
+            .child(part(name(day, today)).grow(1.0))
             .child(self.icon(day.day, h * 0.36, look))
-            .child(degree(degrees(day.day)))
+            .child(degree(degrees(day.day.temperature)))
             .child(degree(low).opacity(0.6))
     }
 
-    fn day(&self, day: &Day, look: &Look) -> El {
+    fn day(&self, day: &Day, today: Date, look: &Look) -> El {
         let h = look.size;
         let small = |what: String| self.text(what, h * 0.19, 500.0, look);
-        let low = day.night.map(|night| small(degrees(night)).opacity(0.6));
+        let low = day
+            .night
+            .map(|night| small(degrees(night.temperature)).opacity(0.6));
         col()
             .items_center()
-            .child(small(self.name(day)).opacity(0.7))
+            .child(small(name(day, today)).opacity(0.7))
             .child(self.icon(day.day, h * 0.46, look))
             .child(
                 row()
                     .gap(h * 0.08)
-                    .child(small(degrees(day.day)))
+                    .child(small(degrees(day.day.temperature)))
                     .children(low),
             )
     }
@@ -245,8 +256,17 @@ impl Weather {
     }
 }
 
-fn degrees(period: &Period) -> String {
-    format!("{:.0}°", period.temperature)
+fn name(day: &Day, today: Date) -> String {
+    if day.date == today {
+        "Today".into()
+    } else {
+        day.date.strftime("%a").to_string()
+    }
+}
+
+fn degrees(temperature: f64) -> String {
+    // Adding zero turns -0 into 0.
+    format!("{:.0}°", temperature.round() + 0.0)
 }
 
 #[cfg(test)]
@@ -262,6 +282,9 @@ mod tests {
             "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'"
         );
         assert_eq!(try_build(&full), None);
+        for source in ["weather.gov", "open-meteo"] {
+            assert_eq!(try_build(&format!("{here}source = '{source}'")), None);
+        }
         assert!(try_build("latitude = 38").unwrap().contains("longitude"));
         assert!(
             try_build("latitude = 98\nlongitude = 0")
@@ -272,10 +295,17 @@ mod tests {
             ("days = 7", "more than 6"),
             ("days = 0\ncurrent = false", "nothing to show"),
             ("units = 'kelvin'", "kelvin"),
+            ("source = 'almanac'", "open-meteo"),
             ("color = 'blue'", "blue"),
         ] {
             let error = try_build(&format!("{here}{bad}")).unwrap();
             assert!(error.contains(says), "{error}");
         }
+    }
+
+    #[test]
+    fn degrees_are_whole_and_zero_has_no_sign() {
+        let shown = [21.4, -0.4, -0.6, -12.0].map(degrees);
+        assert_eq!(shown, ["21°", "0°", "-1°", "-12°"]);
     }
 }
