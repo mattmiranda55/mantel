@@ -197,7 +197,7 @@ fn made_up(server: &str, link: &Uri) -> Uri {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::Arc;
 
@@ -211,11 +211,22 @@ pub mod tests {
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                let lines = BufReader::new(stream.try_clone().unwrap()).lines();
-                let head: Vec<_> = lines
+                let mut request = BufReader::new(stream.try_clone().unwrap());
+                let head: Vec<_> = request
+                    .by_ref()
+                    .lines()
                     .map(Result::unwrap)
                     .take_while(|line| !line.is_empty())
                     .collect();
+                // Closing it with something unread could cut off the answer.
+                let length = head.iter().find_map(|line| {
+                    let (name, length) = line.split_once(": ")?;
+                    let is_it = name.eq_ignore_ascii_case("content-length");
+                    is_it.then(|| length.parse().unwrap())
+                });
+                request
+                    .read_exact(&mut vec![0; length.unwrap_or(0)])
+                    .unwrap();
                 let (status, body) = answer(&head.join("\n"));
                 let body = body.as_ref();
                 write!(
