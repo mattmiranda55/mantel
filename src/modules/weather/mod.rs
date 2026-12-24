@@ -44,6 +44,17 @@ struct Settings {
     /// Starts with today until its evening. If not, always with tomorrow.
     #[serde(default = "yes")]
     today: bool,
+    /// Shows what it feels like, if that differs from the temperature.
+    #[serde(default = "yes")]
+    feels_like: bool,
+    /// Describes the weather now.
+    #[serde(default = "yes")]
+    words: bool,
+    #[serde(default = "yes")]
+    icons: bool,
+    /// Shows the low of each day's night.
+    #[serde(default = "yes")]
+    lows: bool,
     #[serde(default)]
     layout: Layout,
     #[serde(default = "white")]
@@ -82,6 +93,10 @@ struct Weather {
     current: bool,
     days: usize,
     today: bool,
+    feels_like: bool,
+    words: bool,
+    show_icons: bool,
+    lows: bool,
     layout: Layout,
     /// Whose data it is, for a source whose license asks to say so on screen.
     credit: Option<&'static str>,
@@ -122,6 +137,10 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         current: s.current,
         days: s.days,
         today: s.today,
+        feels_like: s.feels_like,
+        words: s.words,
+        show_icons: s.icons,
+        lows: s.lows,
         layout: s.layout,
         credit,
         color: color(&s.color)?,
@@ -196,33 +215,36 @@ impl Module for Weather {
 }
 
 impl Weather {
-    fn icon(&self, period: &Period, side: f32, look: &Look) -> El {
+    fn icon(&self, period: &Period, side: f32, look: &Look) -> Option<El> {
         let icons = self.icons.as_ref().expect("the first poll makes them");
         let place = el().size(side, side);
-        match period.sky {
+        self.show_icons.then(|| match period.sky {
             Some(sky) => place.pixels(&icons.get(sky, period.daytime, side, look.scale)),
             None => place,
-        }
+        })
     }
 
     fn current(&self, period: &Period, look: &Look) -> El {
         let h = look.size;
         let feels = period.feels_like.map(degrees);
-        let feels = feels.filter(|feels| *feels != degrees(period.temperature));
-        let words = match feels {
-            Some(feels) => format!("{}  ·  Feels like {feels}", period.words),
-            None => period.words.clone(),
-        };
-        let words = self.text(words, h * 0.17, 500.0, look).truncate();
+        let feels = feels.filter(|feels| *feels != degrees(period.temperature) && self.feels_like);
+        let feels = feels.map(|feels| format!("Feels like {feels}"));
+        let words = self.words.then(|| period.words.clone());
+        let words: Vec<_> = words.into_iter().chain(feels).collect();
+        let words = (!words.is_empty()).then(|| {
+            self.text(words.join("  ·  "), h * 0.17, 500.0, look)
+                .truncate()
+                .opacity(0.7)
+        });
         let words = col()
             .grow(1.0)
             .min_w(0.0)
             .child(self.text(degrees(period.temperature), h * 0.5, 600.0, look))
-            .child(words.opacity(0.7));
+            .children(words);
         row()
             .items_center()
             .gap(h * 0.12)
-            .child(self.icon(period, h * 0.8, look))
+            .children(self.icon(period, h * 0.8, look))
             .child(words)
     }
 
@@ -230,27 +252,27 @@ impl Weather {
         let h = look.size;
         let part = |what: String| self.text(what, h * 0.24, 500.0, look);
         let degree = |what: String| part(what).w(h * 0.55).align(Align::End);
-        let low = day
-            .night
-            .map_or(String::new(), |night| degrees(night.temperature));
+        let low = || {
+            let low = day.night.map(|night| degrees(night.temperature));
+            degree(low.unwrap_or_default()).opacity(0.6)
+        };
         row()
             .items_center()
             .child(part(name(day, today)).grow(1.0))
-            .child(self.icon(day.day, h * 0.36, look))
+            .children(self.icon(day.day, h * 0.36, look))
             .child(degree(degrees(day.day.temperature)))
-            .child(degree(low).opacity(0.6))
+            .children(self.lows.then(low))
     }
 
     fn day(&self, day: &Day, today: Date, look: &Look) -> El {
         let h = look.size;
         let small = |what: String| self.text(what, h * 0.19, 500.0, look);
-        let low = day
-            .night
-            .map(|night| small(degrees(night.temperature)).opacity(0.6));
+        let night = day.night.filter(|_| self.lows);
+        let low = night.map(|night| small(degrees(night.temperature)).opacity(0.6));
         col()
             .items_center()
             .child(small(name(day, today)).opacity(0.7))
-            .child(self.icon(day.day, h * 0.46, look))
+            .children(self.icon(day.day, h * 0.46, look))
             .child(
                 row()
                     .gap(h * 0.08)
@@ -289,7 +311,8 @@ mod tests {
         let here = "latitude = 38.9\nlongitude = -77.0\n";
         assert_eq!(try_build(here), None);
         let full = format!(
-            "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'"
+            "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'\n\
+             feels_like = false\nwords = false\nicons = false\nlows = false"
         );
         assert_eq!(try_build(&full), None);
         for source in ["weather.gov", "open-meteo"] {

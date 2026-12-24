@@ -253,7 +253,7 @@ how the features before them were done.
 - [x] 5.2 `todo`
 
 **6. Pick the parts of a module**
-- [ ] 6.1 `weather`
+- [x] 6.1 `weather`
 - [ ] 6.2 `sports` and `calendar`
 
 **7. Languages**

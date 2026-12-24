@@ -176,6 +176,10 @@ units = "imperial"        # or "metric"
 current = true            # the weather now
 days = 3                  # 0 to 6
 today = true              # false starts with tomorrow
+feels_like = true         # what it feels like, if that differs
+words = true              # "Partly cloudy"
+icons = true
+lows = true               # the low of each day's night
 layout = "row"            # or "stacked", with a line for each day
 ```
 
