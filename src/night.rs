@@ -30,6 +30,12 @@ impl Watch {
         self.look(now);
     }
 
+    /// Looks at the clock again, because the time jumped.
+    pub fn look_again(&mut self, now: &ZonedDateTime) {
+        self.changes_at = Some(i64::MIN);
+        self.look_if_due(now);
+    }
+
     pub fn light(&self) -> Light {
         match self.by_hand {
             Some(true) => Light::On,

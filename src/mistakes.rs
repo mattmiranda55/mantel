@@ -83,11 +83,11 @@ pub fn explain(e: &Error, more: &[&str]) -> String {
     }
     if let Some(what) = message.strip_prefix("invalid type: ") {
         let (found, wanted) = what.rsplit_once(", expected ").unwrap_or((what, ""));
-        return format!(
-            "{subject} is {}, but has to be {}",
-            found_kind(found),
-            wanted_kind(wanted)
-        );
+        let wanted = wanted_kind(wanted);
+        return match found_kind(found) {
+            Some(found) => format!("{subject} is {found}, but has to be {wanted}"),
+            None => format!("{subject} has to be {wanted}"),
+        };
     }
     if message.starts_with("invalid value: ") {
         return format!("{subject} is too low or too high");
@@ -95,21 +95,21 @@ pub fn explain(e: &Error, more: &[&str]) -> String {
     key.map_or(message.to_owned(), |key| format!("{key} {message}"))
 }
 
-fn found_kind(found: &str) -> &'static str {
-    match found.split(' ').next() {
-        Some("string") => "text",
-        Some("integer") => "a number",
-        Some("floating") => "a number with a point",
-        Some("boolean") => "true or false",
-        Some("sequence") => "a list",
-        Some("map") => "a section",
-        _ => "something else",
-    }
+fn found_kind(found: &str) -> Option<&'static str> {
+    Some(match found.split(' ').next()? {
+        "string" => "text",
+        "integer" => "a number",
+        "floating" => "a number with a point",
+        "boolean" => "true or false",
+        "sequence" => "a list",
+        "map" => "a section",
+        _ => return None,
+    })
 }
 
 fn wanted_kind(wanted: &str) -> &str {
     match wanted {
-        "a string" => "text in quotes",
+        "a string" | "string only" => "text in quotes",
         "a boolean" => "true or false",
         "a sequence" => "a list",
         "f32" | "f64" => "a number",
@@ -179,6 +179,7 @@ pub fn syntax(text: &str) -> Option<String> {
     let (_, errors) = DeTable::parse_recoverable(text);
     let line = |e: &Error| e.span().map_or(1, |span| line_at(text, span.start));
     let mut lines: Vec<_> = errors.iter().map(|e| (line(e), e.message())).collect();
+    lines.sort_by_key(|(line, _)| *line);
     // One mistake can lead to more of them on its line.
     lines.dedup_by_key(|(line, _)| *line);
     let lines = lines
@@ -202,7 +203,9 @@ pub fn read_all<T>(
             Err(problem) => problem,
         };
         // This one only comes from what is left out.
-        if words(&problem).any(|word| wrong.iter().any(|wrong| wrong == word)) {
+        let about = problem.split(", but ").next().unwrap_or_default();
+        let about = about.split(" has to ").next().unwrap_or_default();
+        if words(about).any(|word| wrong.iter().any(|wrong| wrong == word)) {
             return None;
         }
         mistakes.push(format!("[{name}] {problem}"));

@@ -79,11 +79,10 @@ impl Api {
         if entities.is_empty() {
             return Err("entities is empty".into());
         }
-        if let Some(entity) = entities.iter().find(|entity| !is_id(&entity.id)) {
-            let id = &entity.id;
-            return Err(format!(
-                "the id {id:?} has to look like \"light.kitchen\", in small letters"
-            ));
+        if entities.iter().any(|entity| !is_id(&entity.id)) {
+            return Err(
+                "each id in entities has to look like \"light.kitchen\", in small letters".into(),
+            );
         }
         Ok(Self {
             agent: fetch::agent(),
@@ -120,10 +119,18 @@ impl Api {
             .agent
             .get(format!("{}/api/states/{id}", self.link))
             .header("Authorization", self.token.clone())
+            // The token isn't sent along to where a link leads.
+            .config()
+            .max_redirects(0)
+            .build()
             .call()
-            .and_then(|mut reply| reply.body_mut().read_to_string());
+            .and_then(|mut reply| {
+                let status = reply.status().as_u16();
+                Ok((status, reply.body_mut().read_to_string()?))
+            });
         match reply {
-            Ok(text) => serde_json::from_str(&text)
+            Ok((300..=399, _)) => Err("link leads to another address. Set link to that one".into()),
+            Ok((_, text)) => serde_json::from_str(&text)
                 .map(Some)
                 .map_err(|_| format!("{host} doesn't answer like Home Assistant")),
             Err(ureq::Error::StatusCode(404)) => Ok(None),
@@ -333,6 +340,14 @@ mod tests {
     }
 
     #[test]
+    fn the_token_does_not_follow_a_link() {
+        let link = serve(|_| (302, "moved"));
+        let mut api = api(&link, TOKEN, &["light.a"]).unwrap();
+        let error = api.fetch("home-assistant").unwrap_err();
+        assert!(error.contains("another address"), "{error}");
+    }
+
+    #[test]
     fn mistakes_are_refused() {
         let good = "http://homeassistant.local:8123";
         assert!(api(good, " token\n", &["light.kitchen_2"]).is_ok());
@@ -364,7 +379,11 @@ mod tests {
             "light/../x.a",
             "Light.a",
         ] {
-            assert!(api(good, TOKEN, &[id]).err().unwrap().contains(id));
+            let error = api(good, TOKEN, &[id]).err().unwrap();
+            assert!(
+                error.contains("entities") && !error.contains(&format!("{id:?}")),
+                "{error}"
+            );
         }
     }
 }

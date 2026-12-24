@@ -54,22 +54,20 @@ impl Edge {
         };
         let sun = |day| {
             let sun = sun::day(place, day, zone).ok()?;
-            let at = if let Self::Sunrise(_) = self {
-                sun.rise
-            } else {
-                sun.set
-            };
-            if at.is_some() || sun.rise.is_some() || sun.set.is_some() {
-                return at;
+            if !sun.rises.is_empty() || !sun.sets.is_empty() {
+                return Some(match self {
+                    Self::Sunrise(_) => sun.rises,
+                    _ => sun.sets,
+                });
             }
             // Near the poles the sun can stay down, as if it was only up for a moment at noon. In
             // summer it is only down for a moment at midnight.
             let hour = if sun.starts_up { 0 } else { 12 };
             let first = matches!(self, Self::Sunset(_)) == sun.starts_up;
             let at = reaches(day, Time::constant(hour, 0, 0, 0), zone)?;
-            Some(if first { at } else { at + 1.millisecond() })
+            Some(vec![if first { at } else { at + 1.millisecond() }])
         };
-        days.filter_map(sun).collect()
+        days.filter_map(sun).flatten().collect()
     }
 }
 
@@ -273,6 +271,28 @@ mod tests {
         assert!(!hours.contains(&at("2026-12-24T12:00:00")));
         let error = Hours::new("sunset", "23:00").unwrap_err();
         assert!(error.contains("from is \"sunset\""), "{error}");
+    }
+
+    #[test]
+    fn the_sun_can_set_twice_on_a_date() {
+        let reykjavik = (64.1466, -21.9426);
+        let place = Place::new(reykjavik.0, reykjavik.1).unwrap();
+        let zone = TimeZone::get("Atlantic/Reykjavik").unwrap();
+        let twice = (1..=31).map(|day| jiff::civil::date(2027, 7, day));
+        let twice: Vec<_> = twice
+            .chain((20..=30).map(|day| jiff::civil::date(2027, 6, day)))
+            .filter(|date| sun::day(place, *date, &zone).unwrap().sets.len() > 1)
+            .collect();
+        assert_eq!(twice.len(), 1, "{twice:?}");
+        // Between the second sunset and midnight.
+        let second = sun::day(place, twice[0], &zone).unwrap().sets[1];
+        let now = (second + 1.second()).to_zoned_datetime(zone);
+        assert_eq!(now.date(), twice[0]);
+        assert!(
+            Hours::with_sun("sunset", "sunrise", place)
+                .unwrap()
+                .contains(&now)
+        );
     }
 
     #[test]

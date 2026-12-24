@@ -4,7 +4,9 @@ use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, every_ms, next_change, settings,
     shadowed, white,
 };
+use jiff::Timestamp;
 use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
 use rune::{Color, El, TextStyle, text};
 use serde::Deserialize;
 use toml::Table;
@@ -54,7 +56,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         _ => return Err("needs either text or texts".into()),
     };
     if texts.is_empty() || texts.iter().any(|text| text.trim().is_empty()) {
-        return Err("a text is empty".into());
+        return Err("text or texts has an empty one".into());
     }
     if !(100..=900).contains(&s.weight) {
         return Err(format!("weight is {}, but goes from 100 to 900", s.weight));
@@ -76,7 +78,16 @@ fn turn(count: usize, every_ms: i64, now: &ZonedDateTime) -> (usize, i64) {
     let local = now.timestamp().as_millisecond() + ahead;
     let turns = (local - OFFSET_MS).div_euclid(every_ms);
     let index = turns.rem_euclid(count as i64) as usize;
-    (index, next_change(local, every_ms) - ahead)
+    let next = next_change(local, every_ms);
+    // The clocks can change before then.
+    let civil = Timestamp::from_millisecond(next).expect("it is within a year");
+    let civil = TimeZone::UTC.to_datetime(civil);
+    let at = now
+        .time_zone()
+        .to_timestamp(civil)
+        .expect("it is within a year");
+    let at = at.as_millisecond();
+    (index, if at > local - ahead { at } else { next - ahead })
 }
 
 impl Module for Texts {
@@ -152,6 +163,14 @@ mod tests {
         assert_eq!(second, (first + 1) % 3);
         // The clocks go forward on March 14.
         assert_eq!(show(3, day, "2027-03-14T12:00:00").1, "15 00:00:02");
+        assert_eq!(show(3, day, "2027-03-14T00:00:02").1, "15 00:00:02");
+        assert_eq!(show(2, 1_800_000, "2027-03-14T01:40:00").1, "14 03:00:02");
+        // And back on November 7, so 1:30 comes twice.
+        assert_eq!(show(3, day, "2027-11-07T00:00:02").1, "08 00:00:02");
+        assert_eq!(
+            show(2, 1_800_000, "2027-11-07T01:10:00-05:00").1,
+            "07 01:30:02"
+        );
         assert_eq!(show(2, 1_800_000, "2026-12-24T09:10:00").1, "24 09:30:02");
         assert_eq!(show(1, 1_800_000, "2026-12-24T09:10:00").0, 0);
     }

@@ -3,10 +3,10 @@
 mod reading;
 
 use super::fetch::Fetch;
-use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, white};
+use super::{Kind, Look, Module, Poll, Units, Update, Wake, color, labelled, settings, white};
 use crate::words::{Words, fill};
 use reading::{Part, Value, read};
-use rune::{Color, El, TextStyle, col, el, row, text};
+use rune::{Color, El, col, el};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
@@ -25,13 +25,6 @@ struct Settings {
     show: Vec<Part>,
     units: Units,
     color: String,
-}
-
-#[derive(Clone, Copy, PartialEq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Units {
-    Imperial,
-    Metric,
 }
 
 impl Default for Settings {
@@ -115,28 +108,13 @@ impl Module for System {
         let Some(values) = self.fetch.as_ref().and_then(|fetch| fetch.value.as_ref()) else {
             return el();
         };
-        let line = |what: &str| {
-            text(what)
-                .font(TextStyle::new(h, 500.0).family(look.font))
-                .color(self.color)
-                .truncate()
-        };
         let width = look.width.unwrap_or(h * 16.0);
         let rows = self.parts.iter().zip(values).map(|(part, value)| {
-            let value = match value {
-                Some(value) => line(&say(value, self.units, look.words)),
-                None => line("–").opacity(0.4),
-            };
-            row()
-                .items_center()
-                .gap(h * 0.6)
-                .child(
-                    line(label(*part, look.words))
-                        .opacity(0.6)
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(value.max_w(width * 0.7))
+            let said = value
+                .as_ref()
+                .map(|value| say(value, self.units, look.words));
+            let (name, said) = (label(*part, look.words), said.as_deref().unwrap_or("–"));
+            labelled(name, said, value.is_none(), self.color, width, look)
         });
         col().w(width).gap(h * 0.55).children(rows)
     }

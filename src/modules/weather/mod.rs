@@ -8,14 +8,15 @@ mod weather_gov;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, short_day, twelve,
-    white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Units, Update, Wake, color, problem, settings, short_day,
+    twelve, white, yes,
 };
 use crate::sun::Place;
 use crate::words::{Words, fill};
-use forecast::{Day, Description, Forecast, Period, Units};
+use forecast::{Day, Description, Forecast, Period};
 use icons::Icons;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
@@ -216,7 +217,10 @@ impl Module for Weather {
             return el();
         };
         let Some(forecast) = value else {
-            return el().children(why.as_ref().map(|why| problem(look.name, why, look)));
+            let zone = self.now.time_zone();
+            return col()
+                .children(self.warnings(zone, self.now.date(), look))
+                .children(why.as_ref().map(|why| problem(look.name, why, look)));
         };
         let now = self.now.timestamp();
         let current = forecast.now(now).filter(|_| self.settings.current);
@@ -235,7 +239,7 @@ impl Module for Weather {
             return col()
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
-                .children(self.warnings(forecast, today, look))
+                .children(self.warnings(&forecast.zone, today, look))
                 .children(current.map(|period| self.current(period, look)))
                 .children(self.hours(forecast, now, look))
                 .children(days.map(|day| self.day_line(&day, today, look)))
@@ -249,7 +253,7 @@ impl Module for Weather {
             .children(days.map(|day| self.day(&day, today, look)));
         col()
             .gap(look.size * 0.04)
-            .children(self.warnings(forecast, today, look))
+            .children(self.warnings(&forecast.zone, today, look))
             .child(line)
             .children(hours)
             .children(credit)
@@ -277,7 +281,7 @@ impl Weather {
     }
 
     /// The two most severe warnings and how many more there are.
-    fn warnings(&self, forecast: &Forecast, today: Date, look: &Look) -> Option<El> {
+    fn warnings(&self, zone: &TimeZone, today: Date, look: &Look) -> Option<El> {
         let fetch = self.warnings.as_ref()?;
         if let (None, Some(why)) = (&fetch.value, &fetch.problem) {
             return Some(problem(look.name, why, look));
@@ -288,7 +292,7 @@ impl Weather {
                 .max_lines(2)
         };
         let warnings = self.active().take(2).map(|warning| {
-            let until = warning.until.to_zoned_datetime(forecast.zone.clone());
+            let until = warning.until.to_zoned_datetime(zone.clone());
             let full = until.minute() == 0;
             let mut time = look
                 .words

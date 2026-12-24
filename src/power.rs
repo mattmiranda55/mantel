@@ -45,6 +45,11 @@ impl Power {
         }
     }
 
+    /// Makes the next `set` run the program in any case. Something else can have switched the monitor.
+    pub fn forget(&mut self) {
+        self.on = None;
+    }
+
     pub fn is_off(&self) -> bool {
         self.on == Some(false)
     }
@@ -128,6 +133,11 @@ mod tests {
         }
         let ran = std::fs::read_to_string(&log).unwrap();
         assert_eq!(ran, "--off,*,--on,*,");
+        power.forget();
+        power.set(true);
+        wakes.recv_timeout(Duration::from_secs(10)).unwrap();
+        let ran = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(ran, "--off,*,--on,*,--on,*,");
         std::fs::remove_dir_all(folder).unwrap();
     }
 

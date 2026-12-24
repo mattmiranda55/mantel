@@ -1,12 +1,14 @@
 //! Reads forecasts from weather.gov, which needs no key and covers the United States.
 
-use super::forecast::{Description, Forecast, Period, Sky, Units};
+use super::Units;
+use super::forecast::{Description, Forecast, Period, Sky};
 use crate::modules::fetch;
 use jiff::ToSpan;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use std::collections::BTreeSet;
 use ureq::Agent;
 
 pub struct Source {
@@ -119,12 +121,9 @@ impl RawPeriod {
         })
     }
 
-    fn read(self, name: &str) -> Result<Period, jiff::Error> {
+    fn read(self) -> Result<Period, jiff::Error> {
         let local: DateTime = self.start_time.parse()?;
         let sky = self.icon.as_deref().and_then(Sky::from_icon);
-        if sky.is_none() {
-            eprintln!("mantel: [{name}] there is no picture for {:?}", self.icon);
-        }
         let feels_like = self.feels_like();
         Ok(Period {
             start: self.start_time.parse()?,
@@ -147,9 +146,15 @@ impl RawPeriod {
 }
 
 fn periods(name: &str, reply: Reply<Periods>) -> Result<Vec<Period>, String> {
-    let periods = reply.properties.periods.into_iter();
+    let periods = reply.properties.periods;
+    let icons: BTreeSet<_> = periods.iter().map(|period| &period.icon).collect();
+    let unknown = |icon: &&Option<String>| icon.as_deref().and_then(Sky::from_icon).is_none();
+    for icon in icons.into_iter().filter(unknown) {
+        eprintln!("mantel: [{name}] there is no picture for {icon:?}");
+    }
     periods
-        .map(|period| period.read(name))
+        .into_iter()
+        .map(RawPeriod::read)
         .collect::<Result<_, _>>()
         .map_err(|e| format!("weather.gov sent a time that makes no sense: {e}"))
 }
@@ -184,20 +189,15 @@ impl Source {
     }
 
     fn get<T: DeserializeOwned>(&self, name: &str, link: &str) -> Result<T, String> {
-        let text = self
-            .agent
-            .get(link)
-            .call()
-            .and_then(|mut reply| reply.body_mut().read_to_string())
-            .map_err(|e| match e {
-                ureq::Error::StatusCode(404) => {
-                    format!(
-                        "weather.gov has no forecast for this place, because it only covers the \
+        let text = fetch::text(&self.agent, link).map_err(|e| match e {
+            ureq::Error::StatusCode(404) => {
+                format!(
+                    "weather.gov has no forecast for this place, because it only covers the \
                          United States. Set source = \"open-meteo\" under [{name}]"
-                    )
-                }
-                e => format!("cannot get the forecast from weather.gov: {e}"),
-            })?;
+                )
+            }
+            e => format!("cannot get the forecast from weather.gov: {e}"),
+        })?;
         serde_json::from_str(&text)
             .map_err(|e| format!("weather.gov sent something that makes no sense: {e}"))
     }

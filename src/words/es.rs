@@ -38,6 +38,7 @@ pub static ES: Words = Words {
     until: "Hasta {}",
 
     no_events: "Sin eventos",
+    untitled: "Evento sin título",
     no_games: "Sin partidos próximos",
 
     just_now: "ahora",
@@ -81,12 +82,12 @@ pub static ES: Words = Words {
     weather_code: "Código meteorológico {}",
 
     air_us: [
-        "Bueno",
-        "Moderado",
-        "Dañino para grupos sensibles",
-        "Dañino",
-        "Muy dañino",
-        "Peligroso",
+        "Buena",
+        "Moderada",
+        "Dañina para grupos sensibles",
+        "Dañina",
+        "Muy dañina",
+        "Peligrosa",
     ],
     air_eu: [
         "Buena",

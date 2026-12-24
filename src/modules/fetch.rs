@@ -3,7 +3,8 @@
 use super::OFFSET_MS;
 use jiff::Timestamp;
 use rune::Waker;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ureq::Agent;
 #[cfg(debug_assertions)]
@@ -11,6 +12,7 @@ use ureq::http::{Request, Uri};
 #[cfg(debug_assertions)]
 use ureq::{SendBody, middleware::MiddlewareNext};
 
+/// How long to wait after a failure, unless it runs more often.
 const RETRY: Duration = Duration::from_secs(60);
 
 /// How long to keep something back, because the clock is about to flip and drawing would slow it.
@@ -27,9 +29,18 @@ pub struct Fetch<T> {
     pub value: Option<T>,
     /// Why the last try failed. `value` is still the one from before.
     pub problem: Option<String>,
-    name: String,
-    news: Receiver<Result<T, String>>,
+    /// Since when every try has failed.
+    pub failing_since: Option<Timestamp>,
+    news: Arc<Mutex<Option<News<T>>>>,
     _stop: Sender<()>,
+}
+
+/// What arrived since the last look. It only holds the newest, because nobody looks at a module that
+/// is off the screen.
+struct News<T> {
+    value: Option<T>,
+    problem: Option<String>,
+    failing_since: Option<Timestamp>,
 }
 
 impl<T: PartialEq + Send + 'static> Fetch<T> {
@@ -41,20 +52,46 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
         every: Duration,
         mut fetch: impl FnMut(&dyn Fn(T)) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        let (send, news) = channel();
+        let news = Arc::new(Mutex::new(None));
         let (stop, stopped) = channel::<()>();
-        let waker = waker.clone();
+        let (name, waker, slot) = (name.to_owned(), waker.clone(), news.clone());
         std::thread::spawn(move || {
-            let tell = |what| {
+            let tell = |value: Option<T>, failure: Option<(String, Timestamp)>| {
                 std::thread::sleep(hold(Timestamp::now().as_millisecond()));
-                if send.send(what).is_ok() {
-                    waker();
-                }
+                let (problem, failing_since) = failure.unzip();
+                let mut slot = slot.lock().expect("nothing panics while it holds this");
+                let unseen = slot.take().and_then(|news: News<T>| news.value);
+                *slot = Some(News {
+                    value: value.or(unseen),
+                    problem,
+                    failing_since,
+                });
+                drop(slot);
+                waker();
             };
+            let mut failure: Option<(String, Timestamp)> = None;
             loop {
-                let done = fetch(&|value| tell(Ok(value)));
-                let wait = if done.is_ok() { every } else { RETRY };
-                tell(done);
+                let done = fetch(&|value| tell(Some(value), None));
+                let wait = if done.is_ok() {
+                    every
+                } else {
+                    every.min(RETRY)
+                };
+                let (value, problem) = match done {
+                    Ok(value) => (Some(value), None),
+                    Err(problem) => (None, Some(problem)),
+                };
+                let before = failure.take();
+                failure = problem.map(|problem| {
+                    if before.as_ref().is_none_or(|(before, _)| *before != problem) {
+                        eprintln!("mantel: [{name}] {problem}");
+                    }
+                    (
+                        problem,
+                        before.map_or_else(Timestamp::now, |(_, since)| since),
+                    )
+                });
+                tell(value, failure.clone());
                 if stopped.recv_timeout(wait) != Err(RecvTimeoutError::Timeout) {
                     return;
                 }
@@ -63,7 +100,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
         Self {
             value: None,
             problem: None,
-            name: name.to_owned(),
+            failing_since: None,
             news,
             _stop: stop,
         }
@@ -71,24 +108,20 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
 
     /// Takes in what has arrived. Returns whether it was anything new.
     pub fn listen(&mut self) -> bool {
-        let mut changed = false;
-        for news in self.news.try_iter() {
-            let (value, problem) = match news {
-                Ok(value) => (Some(value), None),
-                Err(problem) => (None, Some(problem)),
-            };
-            if value.is_some() && value != self.value {
-                self.value = value;
-                changed = true;
-            }
-            if problem != self.problem {
-                if let Some(problem) = &problem {
-                    eprintln!("mantel: [{}] {problem}", self.name);
-                }
-                self.problem = problem;
-                changed = true;
-            }
+        let news = self
+            .news
+            .lock()
+            .expect("nothing panics while it holds this");
+        let Some(news) = { news }.take() else {
+            return false;
+        };
+        self.failing_since = news.failing_since;
+        let new_value = news.value.is_some() && news.value != self.value;
+        if new_value {
+            self.value = news.value;
         }
+        let changed = new_value || news.problem != self.problem;
+        self.problem = news.problem;
         changed
     }
 }
@@ -97,7 +130,16 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
 pub fn host(link: &str) -> &str {
     let rest = link.split_once("://").map_or(link, |(_, rest)| rest);
     let host = rest.split(['/', '?']).next().expect("split gives one part");
-    host.rsplit('@').next().expect("rsplit gives one part")
+    let host = host.rsplit('@').next().expect("rsplit gives one part");
+    match host.rsplit_once(':') {
+        // Part of a password that has a slash in it.
+        Some((name, port)) if !port.bytes().all(|c| c.is_ascii_digit()) => name,
+        _ => host,
+    }
+}
+
+pub fn text(agent: &Agent, link: &str) -> Result<String, ureq::Error> {
+    agent.get(link).call()?.body_mut().read_to_string()
 }
 
 pub fn agent() -> Agent {
@@ -166,6 +208,8 @@ pub mod tests {
     fn hosts_leave_out_anything_private() {
         assert_eq!(host("https://me:pass@x.test/rss?key=1"), "x.test");
         assert_eq!(host("https://x.test?key=1"), "x.test");
+        assert_eq!(host("http://x.test:8123/a"), "x.test:8123");
+        assert_eq!(host("https://me:pa/ss@x.test/rss"), "me");
     }
 
     #[cfg(debug_assertions)]
@@ -187,7 +231,7 @@ pub mod tests {
     fn a_failure_keeps_the_last_value() {
         let (woke, wakes) = channel();
         let waker: Waker = Arc::new(move || woke.send(()).unwrap());
-        let mut fetch = Fetch::start("test", &waker, Duration::ZERO, {
+        let mut fetch = Fetch::start("test", &waker, Duration::from_millis(20), {
             let mut tries = 0;
             move |early| {
                 tries += 1;
@@ -206,6 +250,30 @@ pub mod tests {
         assert!(fetch.listen());
         assert_eq!(fetch.value, Some(2));
         assert_eq!(fetch.problem.as_deref(), Some("no network"));
+        let since = fetch.failing_since.unwrap();
+        // Failing again for the same reason is nothing new, but it keeps when that began.
+        wakes.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(!fetch.listen());
+        assert_eq!(fetch.failing_since, Some(since));
+    }
+
+    #[test]
+    fn only_the_newest_value_is_kept() {
+        let (woke, wakes) = channel();
+        let waker: Waker = Arc::new(move || _ = woke.send(()));
+        let kept = Arc::new(());
+        let values = kept.clone();
+        let mut count = 0;
+        let mut fetch = Fetch::start("test", &waker, Duration::from_millis(1), move |_| {
+            count += 1;
+            Ok((count, values.clone()))
+        });
+        for _ in 0..50 {
+            wakes.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        // The thread has one, and up to one more on its way.
+        assert!(Arc::strong_count(&kept) <= 4);
+        assert!(fetch.listen());
+        assert!(fetch.value.as_ref().unwrap().0 >= 50);
     }
 }

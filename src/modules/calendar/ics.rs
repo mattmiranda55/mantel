@@ -27,7 +27,8 @@ pub struct Source {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
-    pub title: String,
+    /// Not every event has one.
+    pub title: Option<String>,
     pub start: Timestamp,
     /// Midnight after the last day, for an event that lasts all day.
     pub end: Timestamp,
@@ -217,8 +218,8 @@ fn read(
             continue;
         }
         let title = match first(part, &ICalendarProperty::Summary) {
-            Some(ICalendarValue::Text(title)) if !title.trim().is_empty() => title.trim(),
-            _ => "Untitled event",
+            Some(ICalendarValue::Text(title)) if !title.trim().is_empty() => Some(title.trim()),
+            _ => None,
         };
         let all_day = matches!(
             first(part, &ICalendarProperty::Dtstart),
@@ -246,7 +247,7 @@ fn read(
             (time(start)?, time(end)?)
         };
         events.push(Event {
-            title: title.to_owned(),
+            title: title.map(str::to_owned),
             start,
             end,
             all_day,
@@ -270,7 +271,8 @@ mod tests {
         let events = events.iter().map(|e| {
             let start = e.start.to_zoned_datetime(now.time_zone().clone());
             let format = if e.all_day { "%m-%d" } else { "%m-%d %H:%M" };
-            format!("{} {}", start.strftime(format), e.title)
+            let title = e.title.as_deref().unwrap_or("Untitled");
+            format!("{} {title}", start.strftime(format))
         });
         events.collect()
     }

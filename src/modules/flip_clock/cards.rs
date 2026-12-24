@@ -198,11 +198,11 @@ impl Faces {
         )
     }
 
-    /// Captures the sheet if the card size changed. Returns whether it is still waiting for one.
-    pub fn poll(&self, name: &str, tx: &mut Tx, waker: &Waker) -> bool {
+    /// Captures the sheet if the card size changed.
+    pub fn poll(&self, name: &str, tx: &mut Tx, waker: &Waker) {
         let mut sheet = self.0.borrow_mut();
         if sheet.wanted.is_some() && sheet.captured == sheet.wanted {
-            return false;
+            return;
         }
         if let (Some(cards), false) = (sheet.wanted, sheet.capturing) {
             sheet.capturing = true;
@@ -240,7 +240,6 @@ impl Faces {
         }
         // Rune looks for a finished capture on this wake, but not on a timer.
         waker();
-        true
     }
 
     /// Half a digit and an empty element that covers it, both placed on the card, or nothing until

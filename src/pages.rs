@@ -38,6 +38,11 @@ impl Pages {
     pub fn load(&mut self, list: Vec<Page>, every_ms: i64, now: &ZonedDateTime) {
         self.list = list;
         self.every_ms = every_ms;
+        self.look_again(now);
+    }
+
+    /// Starts over with the clock, because the time jumped or the pages changed.
+    pub fn look_again(&mut self, now: &ZonedDateTime) {
         let held = self.is_held(now);
         let stays = self
             .current()
@@ -49,10 +54,12 @@ impl Pages {
         }
     }
 
-    /// Turns the page if it is time. Returns whether another one came.
-    pub fn turn_if_due(&mut self, now: &ZonedDateTime) -> bool {
+    /// Turns the page if it is time.
+    pub fn turn_if_due(&mut self, now: &ZonedDateTime) {
         let now_ms = now.timestamp().as_millisecond();
-        self.turns_at.is_some_and(|at| at <= now_ms) && self.turn(now)
+        if self.turns_at.is_some_and(|at| at <= now_ms) {
+            self.turn(now);
+        }
     }
 
     fn is_held(&self, now: &ZonedDateTime) -> bool {
@@ -95,13 +102,10 @@ impl Pages {
         self.list.iter().map(mark).collect()
     }
 
-    fn turn(&mut self, now: &ZonedDateTime) -> bool {
+    fn turn(&mut self, now: &ZonedDateTime) {
         self.held_until = None;
-        let next = self.next(now);
-        let turned = next != self.current;
-        self.current = next;
+        self.current = self.next(now);
         self.plan(now);
-        turned
     }
 
     /// Works out when the page turns, and to which one.

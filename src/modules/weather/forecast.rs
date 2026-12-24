@@ -3,15 +3,6 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use serde::Deserialize;
-
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Units {
-    #[default]
-    Imperial,
-    Metric,
-}
 
 #[derive(Debug, PartialEq)]
 pub struct Forecast {

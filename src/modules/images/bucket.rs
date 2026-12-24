@@ -7,6 +7,7 @@ use rusty_s3::{Credentials, S3Action, UrlStyle};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use ureq::Agent;
 
@@ -70,6 +71,9 @@ impl Bucket {
 
     /// Makes `folder` hold the same pictures as the bucket, calling `copied` after each new one.
     pub fn copy_to(&self, folder: &Path, mut copied: impl FnMut()) -> Result<(), String> {
+        // Two sections can use one bucket, and a changed section starts before its old thread is done.
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let cannot = |e: std::io::Error| format!("cannot write to {}: {e}", folder.display());
         let objects = self.list()?;
         if objects.is_empty() {

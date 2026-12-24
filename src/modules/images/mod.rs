@@ -5,7 +5,9 @@ mod bucket;
 mod folder;
 
 use super::fetch::Fetch;
-use super::{Kind, Look, Module, Poll, Update, Wake, every_ms, next_change, problem, settings};
+use super::{
+    Kind, Look, Module, Poll, Update, Wake, every_ms, half_minute, next_change, problem, settings,
+};
 use bucket::Bucket;
 use folder::{Folder, Found};
 use rune::{El, Image, ImageCache, SurfaceFit, el};
@@ -42,10 +44,6 @@ struct Settings {
     shape: String,
     #[serde(default)]
     fit: Fit,
-}
-
-fn half_minute() -> String {
-    "30s".into()
 }
 
 fn wide() -> String {

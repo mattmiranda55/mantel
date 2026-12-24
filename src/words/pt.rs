@@ -38,6 +38,7 @@ pub static PT: Words = Words {
     until: "Até {}",
 
     no_events: "Sem eventos",
+    untitled: "Evento sem título",
     no_games: "Sem jogos em breve",
 
     just_now: "agora",

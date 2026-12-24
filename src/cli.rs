@@ -3,7 +3,6 @@
 use crate::control::{self, Message, Order};
 use crate::mistakes::closest;
 use crate::modules::duration;
-use crate::night::Light;
 use crate::{config, dashboard, layouts, power, service, update};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -27,7 +26,7 @@ Usage: mantel <command>
   screen auto     go by the night again
   say TEXT        show a text on the screen for 30 seconds, or --for 5m
   say --clear     take it off the screen
-  config export   print the config without links, keys or locations
+  config export   print the config without links, keys and other private things
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
 
@@ -214,8 +213,7 @@ fn check(path: &Path) -> Result<(), String> {
     for warning in config::warnings(&config) {
         eprintln!("mantel: {warning}");
     }
-    let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
-    if turns_off
+    if config.turns_off()
         && cfg!(target_os = "linux")
         && let Err(e) = power::check(power::PROGRAM)
     {

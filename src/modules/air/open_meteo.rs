@@ -54,9 +54,7 @@ impl Source {
     }
 
     pub fn fetch(&self) -> Result<Air, String> {
-        let reply = self.agent.get(&self.link).call();
-        let text = reply
-            .and_then(|mut reply| reply.body_mut().read_to_string())
+        let text = fetch::text(&self.agent, &self.link)
             .map_err(|e| format!("cannot get the air quality from Open-Meteo: {e}"))?;
         read(&text)
     }

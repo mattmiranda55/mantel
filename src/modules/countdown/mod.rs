@@ -1,6 +1,8 @@
 //! `[countdown]`: how long it is until a day or a time.
 
-use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, settings, white};
+use super::{
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, next_midnight, settings, white,
+};
 use crate::words::{Words, fill};
 use jiff::civil::{self, DateTime};
 use jiff::{SignedDuration, ZonedDateTime};
@@ -146,9 +148,7 @@ impl Module for Countdown {
             let into = now.timestamp().as_millisecond().rem_euclid(60_000);
             &now + SignedDuration::from_millis(60_000 - into)
         } else {
-            now.tomorrow()
-                .and_then(|day| day.start_of_day())
-                .expect("there is a tomorrow")
+            next_midnight(&now)
         };
         let changed = left != self.left;
         self.left = left;

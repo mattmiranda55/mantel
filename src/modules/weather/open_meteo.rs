@@ -1,6 +1,7 @@
 //! Reads forecasts from Open-Meteo, which needs no key and covers the whole world.
 
-use super::forecast::{Description, Forecast, Period, Sky, Units};
+use super::Units;
+use super::forecast::{Description, Forecast, Period, Sky};
 use crate::modules::fetch;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -180,8 +181,13 @@ fn read(name: &str, text: &str) -> Result<Forecast, String> {
 fn forecast(current: Moment, moments: &[Moment], zone: TimeZone) -> Result<Forecast, jiff::Error> {
     let mut hours = vec![current.period(CURRENT_LASTS, &zone)?];
     let mut local = Vec::new();
-    for moment in moments {
-        hours.push(moment.period(HOUR, &zone)?);
+    for (index, moment) in moments.iter().enumerate() {
+        // An hour's chance of rain is about the hour before it.
+        let next = moments.get(index + 1);
+        hours.push(Period {
+            rain: next.and_then(|next| next.precipitation_probability),
+            ..moment.period(HOUR, &zone)?
+        });
         local.push((moment.local(&zone)?, *moment));
     }
     let mut dates: Vec<_> = local.iter().map(|(at, _)| at.date()).collect();
@@ -218,9 +224,7 @@ impl Source {
 
     /// `name` is the section to name in messages.
     pub fn fetch(&self, name: &str) -> Result<Forecast, String> {
-        let reply = self.agent.get(&self.link).call();
-        let text = reply
-            .and_then(|mut reply| reply.body_mut().read_to_string())
+        let text = fetch::text(&self.agent, &self.link)
             .map_err(|e| format!("cannot get the forecast from Open-Meteo: {e}"))?;
         read(name, &text)
     }
@@ -408,7 +412,7 @@ mod tests {
         let hours = forecast.hours.iter().map(|hour| hour.rain);
         assert_eq!(
             hours.take(3).collect::<Vec<_>>(),
-            [None, Some(0.0), Some(1.0)]
+            [None, Some(1.0), Some(2.0)]
         );
     }
 

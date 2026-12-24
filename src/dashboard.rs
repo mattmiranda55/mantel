@@ -52,7 +52,7 @@ struct State {
     power: Option<Power>,
     /// What to say over everything else, and until when in Unix milliseconds.
     message: Option<(Message, i64)>,
-    /// Whether nothing is shown but a message, because the monitor is off without one.
+    /// Whether the modules are hidden, because the screen is off. A message still turns it on.
     dark: bool,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
@@ -67,6 +67,8 @@ struct State {
     waker: Option<Waker>,
     /// Width, height and display scale, as they were last drawn.
     window: Cell<Option<[f32; 3]>>,
+    /// The time of the last poll.
+    polled: Option<ZonedDateTime>,
     /// Changes unseen every frame while something moves. Rune skips a frame when nothing changes.
     tick: Live<Color>,
     stats: Stats,
@@ -134,6 +136,9 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
                 power::check(power::PROGRAM)?;
                 start_power(s);
             }
+            if *to == Switch::On {
+                force_power(s);
+            }
             s.night.by_hand = match to {
                 Switch::On => Some(true),
                 Switch::Off => Some(false),
@@ -144,6 +149,7 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
         Order::Say(message) => {
             let until = now.timestamp().as_millisecond() + message.seconds * 1_000;
             s.message = Some((message.clone(), calm(until)));
+            force_power(s);
             Ok(Vec::new())
         }
         Order::Clear => {
@@ -180,6 +186,7 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
         }
     }
 
+    let turns_off = config.turns_off();
     // A module whose settings are the same keeps running, even if it moves.
     let same =
         |old: &Shown, new: &Entry| old.entry.name == new.name && old.entry.settings == new.settings;
@@ -211,9 +218,11 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
     let now = ZonedDateTime::now();
     s.pages.load(config.pages, config.every_ms, &now);
     s.night.load(config.night, &now);
-    let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
     if turns_off {
         start_power(s);
+    } else if s.night.by_hand != Some(false) {
+        // Nothing needs it any more, so its problem doesn't matter.
+        s.power.take_if(|power| power.problem.is_some());
     }
     s.screen = config.screen;
     s.words = config.words;
@@ -226,6 +235,16 @@ fn start_power(s: &mut State) {
     if cfg!(target_os = "linux") && !rune::is_headless() && s.power.as_ref().is_none_or(failed) {
         let waker = s.waker.clone().expect("setup runs before the first poll");
         s.power = Some(Power::new(power::PROGRAM, waker));
+    }
+}
+
+/// Makes sure that the monitor goes on, even if something else turned it off.
+fn force_power(s: &mut State) {
+    if power::check(power::PROGRAM).is_ok() {
+        start_power(s);
+    }
+    if let Some(power) = &mut s.power {
+        power.forget();
     }
 }
 
@@ -243,8 +262,16 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let now = ZonedDateTime::now();
     let now_ms = now.timestamp().as_millisecond();
     let (page, light) = (s.pages.current.clone(), s.night.light());
+    let jumped = |before: &ZonedDateTime| {
+        before.time_zone() != now.time_zone() || before.timestamp() > now.timestamp()
+    };
+    if s.polled.as_ref().is_some_and(jumped) {
+        s.pages.look_again(&now);
+        s.night.look_again(&now);
+    }
     s.pages.turn_if_due(&now);
     s.night.look_if_due(&now);
+    s.polled = Some(now.clone());
     s.waiting
         .extend(s.orders.iter().flat_map(Receiver::try_iter));
     let mut wake = Wake::Never;
@@ -318,11 +345,17 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 
     let animating = wake == Wake::Animating;
-    if s.stats.animating && !animating {
-        s.stats.finish(s.screen.stats);
-        changed |= s.screen.stats;
-    }
+    let flipped = s.stats.animating && !animating;
     s.stats.animating = animating;
+    if flipped {
+        s.stats.last = s.stats.meter.borrow_mut().finish();
+    }
+    // Without a clock that flips, after a little over a minute.
+    let quiet = !animating && s.stats.logged_at.elapsed() >= Duration::from_secs(65);
+    if s.screen.stats && (flipped || quiet) {
+        s.stats.log(flipped);
+        changed = true;
+    }
     match wake {
         Wake::At(ms) => tx.wake_at_unix(ms),
         Wake::Animating | Wake::WarmingUp => {
@@ -341,12 +374,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 impl Stats {
-    fn finish(&mut self, wanted: bool) {
-        self.last = self.meter.borrow_mut().finish();
-        if !wanted {
-            return;
-        }
-        if let Some(flip) = self.last {
+    /// Logs a line if the last one is a minute old.
+    fn log(&mut self, flipped: bool) {
+        if let Some(flip) = self.last.filter(|_| flipped) {
             let worst = self.minute_worst.get_or_insert(flip);
             worst.fps = worst.fps.min(flip.fps);
             worst.worst_ms = worst.worst_ms.max(flip.worst_ms);
@@ -423,6 +453,11 @@ fn place(module: El, x: f32, y: f32, anchor: Anchor) -> El {
     point.child(module)
 }
 
+/// The font with that name, or the one that comes with mantel.
+fn family(fonts: &HashMap<String, Family>, name: Option<&String>) -> Family {
+    name.map_or(Family::Sans, |name| fonts[name])
+}
+
 /// How to draw a module in a window of that width, height and scale.
 fn look<'a>(
     entry: &'a Entry,
@@ -432,13 +467,12 @@ fn look<'a>(
     words: &'static Words,
 ) -> Look<'a> {
     let at = &entry.place;
-    let font = at.font.as_ref().or(screen.font.as_ref());
     let edge = if at.card { h * CARD_EDGE } else { 0.0 };
     Look {
         name: &entry.name,
         size: at.size.of(h),
         scale,
-        font: font.map_or(Family::Sans, |name| fonts[name]),
+        font: family(fonts, at.font.as_ref().or(screen.font.as_ref())),
         width: at.width.map(|width| width.of(w) - 2.0 * edge),
         align: align(at.anchor),
         screen_w: w,
@@ -501,8 +535,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some((message, _)) = &s.message {
         let size = w.min(h) * 0.06;
-        let font = s.screen.font.as_ref();
-        let font = font.map_or(Family::Sans, |name| s.fonts[name]);
+        let font = family(&s.fonts, s.screen.font.as_ref());
         let words = text(message.text.as_str())
             .wrap_anywhere()
             .align(Align::Center)
@@ -572,6 +605,7 @@ impl State {
             power: None,
             message: None,
             dark: false,
+            polled: None,
             error: None,
             fonts: HashMap::new(),
             first_text,
@@ -608,6 +642,7 @@ pub fn run(path: PathBuf, fullscreen: bool) {
     spec.on_key = Some(on_key);
     App::new_with(spec, move || state)
         .full_screen(fullscreen)
+        .keep_awake(fullscreen)
         // The page covers it all, but Rune clears a transparent window far more cheaply.
         .transparent(true)
         .on_frame_drawn(move |_| drawn.borrow_mut().drawn(Instant::now()))

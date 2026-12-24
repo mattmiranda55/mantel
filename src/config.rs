@@ -131,6 +131,13 @@ pub enum Length {
     Percent(f32),
 }
 
+impl Config {
+    /// Whether the night turns the monitor off.
+    pub fn turns_off(&self) -> bool {
+        self.night.is_some_and(|night| night.light == Light::Off)
+    }
+}
+
 impl Length {
     pub fn of(self, whole: f32) -> f32 {
         match self {
@@ -592,7 +599,7 @@ impl Entry {
 }
 
 /// The config without links, private settings or comments, to show to other people. A section with a
-/// mistake can have a private setting under a misspelled name, so it only keeps its place.
+/// mistake can have a private setting under a misspelled name, so it only keeps what is in `Place`.
 pub fn export(text: &str) -> Result<String, String> {
     let enabled: Vec<_> = parse(text)?.modules.into_iter().map(|m| m.name).collect();
     let mut file: Table = text.parse().map_err(|e| explain(&e, &[]))?;
@@ -600,8 +607,13 @@ pub fn export(text: &str) -> Result<String, String> {
     let labelled = take_labelled(&mut plain, &enabled);
     for (name, value) in &mut file {
         match (kind(name), value) {
-            // `[night]` can have a place.
-            (None, value) => hide(value, &["latitude", "longitude"]),
+            // `[night]` can hold a location.
+            (None, value) => {
+                hide(value, &["latitude", "longitude"]);
+                if let Some(font) = value.get_mut("font") {
+                    leave_name(font);
+                }
+            }
             (Some(kind), Value::Table(section)) => {
                 let works = plain.get(name).is_some_and(|plain| builds(kind, plain));
                 for (key, value) in section.iter_mut() {
@@ -638,6 +650,16 @@ fn hide_setting(key: &str, value: &mut Value, kind: &Kind, works: bool) {
         hide(value, kind.private);
     } else {
         hide_all(value);
+    }
+    if key == "font" {
+        leave_name(value);
+    }
+}
+
+/// A path can name who lives here.
+fn leave_name(path: &mut Value) {
+    if let Value::String(path) = path {
+        *path = path.rsplit('/').next().unwrap_or_default().to_owned();
     }
 }
 
@@ -822,6 +844,27 @@ mod tests {
                 "line 32: [clcok] there is no section called \"clcok\". Did you mean \"clock\"?",
             ],
             "{all}"
+        );
+        // Words like "to" and "text" in one message don't hide another.
+        let words = error(
+            "[modules]\nenabled = ['text']\n[night]\nfrom = '23:00'\nto = 7\nlatitude = 'x'\nscreen = false\n\
+            [text]\nx = 1\ny = 1\nsize = 1\ntext = 5\ncolor = 5\nanchor = 5",
+        );
+        assert_eq!(
+            words.lines().collect::<Vec<_>>(),
+            [
+                "line 5: [night] to is a number, but has to be text in quotes",
+                "line 6: [night] latitude is text, but has to be a number",
+                "line 7: [night] screen has to be text in quotes",
+                "line 12: [text] text is a number, but has to be text in quotes",
+                "line 13: [text] color is a number, but has to be text in quotes",
+                "line 14: [text] anchor has to be text in quotes",
+            ]
+        );
+        let twice = error("[modules]\nenabled = []\nenabled = []\n[date]\nx = = 1");
+        assert!(
+            twice.starts_with("line 3: ") && twice.contains("\nline 5: "),
+            "{twice}"
         );
         // Every line that isn't TOML, too.
         let broken = error(
@@ -1233,6 +1276,12 @@ mod tests {
         assert!(!shown.contains("://") && !shown.contains('5') && !shown.contains("'k'"));
         assert!(shown.contains("shown"));
         assert_eq!(shown.matches(HIDDEN).count(), 4);
+        let fonts = "[modules]\nenabled = ['date']\n[screen]\nfont = '/home/anna/a.ttf'\n\
+            [date]\nx = 1\ny = 1\nsize = 1\nfont = '~/anna/b.otf'";
+        let fonts = export(fonts).unwrap();
+        assert!(
+            !fonts.contains("anna") && fonts.contains("\"a.ttf\"") && fonts.contains("\"b.otf\"")
+        );
         let exported = export(STARTER).unwrap();
         assert!(!exported.contains("# Every module"));
         parse(&exported).unwrap();

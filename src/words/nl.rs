@@ -38,6 +38,7 @@ pub static NL: Words = Words {
     until: "Tot {}",
 
     no_events: "Geen afspraken",
+    untitled: "Afspraak zonder titel",
     no_games: "Binnenkort geen wedstrijden",
 
     just_now: "zojuist",

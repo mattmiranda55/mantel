@@ -96,6 +96,8 @@ impl Order {
                     .map_err(|_| "a message needs its seconds first")?;
                 Self::Say(Message::new(&words[2..].join(" "), seconds)?)
             }
+            ["page", ..] => return Err("page takes one name".into()),
+            ["screen", ..] => return Err("screen needs on, off or auto".into()),
             _ => return Err(format!("there is no command {:?}", words.join(" "))),
         })
     }
@@ -310,9 +312,11 @@ mod tests {
         let quiet = UnixStream::connect(&path).unwrap();
         let started = Instant::now();
         assert_eq!(raw(&path, b"page\n"), "ok\tpage\t* more\n");
-        for bad in ["\n", "pages\n", "page a b\n", "\u{0}\n"] {
+        for bad in ["\n", "pages\n", "\u{0}\n"] {
             assert!(raw(&path, bad.as_bytes()).starts_with("there is no command"));
         }
+        assert!(raw(&path, b"page a b\n").starts_with("page takes one name"));
+        assert!(raw(&path, b"screen dim\n").contains("on, off or auto"));
         assert!(raw(&path, b"\xff\xfe\n").contains("cannot read"));
         assert!(!raw(&path, &[b'x'; 10_000]).starts_with("ok"));
         assert!(started.elapsed() < PATIENCE);

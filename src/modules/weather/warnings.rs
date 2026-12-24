@@ -14,7 +14,6 @@ pub struct Source {
 pub struct Warning {
     // Warnings are in order of these, so the most severe come first.
     pub severity: Severity,
-    starts: Option<Timestamp>,
     pub until: Timestamp,
     /// Such as "Winter Storm Warning".
     pub event: String,
@@ -45,7 +44,6 @@ struct Alert {
     event: String,
     severity: Severity,
     status: String,
-    onset: Option<Timestamp>,
     ends: Option<Timestamp>,
     expires: Timestamp,
 }
@@ -58,7 +56,6 @@ fn read(text: &str) -> Result<Vec<Warning>, String> {
         .filter(|alert| alert.status == "Actual")
         .map(|alert| Warning {
             severity: alert.severity,
-            starts: alert.onset,
             until: alert.ends.unwrap_or(alert.expires),
             event: alert.event,
         })
@@ -80,9 +77,7 @@ impl Source {
     }
 
     pub fn fetch(&self) -> Result<Vec<Warning>, String> {
-        let reply = self.agent.get(&self.link).call();
-        let text = reply
-            .and_then(|mut reply| reply.body_mut().read_to_string())
+        let text = fetch::text(&self.agent, &self.link)
             .map_err(|e| format!("cannot get the warnings from weather.gov: {e}"))?;
         read(&text)
     }

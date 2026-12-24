@@ -3,8 +3,8 @@
 mod moon;
 
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, settings, twelve,
-    white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, next_midnight,
+    settings, twelve, white, yes,
 };
 use crate::sun::{self, Day, Place};
 use jiff::ZonedDateTime;
@@ -12,6 +12,7 @@ use jiff::civil::Date;
 use moon::Moon;
 use rune::{Align, Color, El, TextStyle, col, row, text};
 use serde::Deserialize;
+use std::time::Duration;
 use toml::Table;
 
 pub const KIND: Kind = Kind {
@@ -48,6 +49,7 @@ struct Sun {
 
 /// Everything about one date.
 struct Shown {
+    date: Date,
     now: ZonedDateTime,
     sun: Day,
     /// From 0 for new.
@@ -76,6 +78,7 @@ impl Shown {
         let noon = date.at(12, 0, 0, 0).to_zoned_datetime(zone.clone())?;
         let angle = sun::moon(noon.timestamp());
         Ok(Self {
+            date,
             now: cx.now.clone(),
             sun: sun::day(place, date, zone)?,
             phase: sun::moon_phase(date, zone)?,
@@ -86,17 +89,17 @@ impl Shown {
 
 impl Module for Sun {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        let date = cx.now.date();
+        // The date changes once the clock has flipped.
+        let flipped = cx.now - Duration::from_millis(OFFSET_MS as u64);
+        let date = flipped.date();
         let old = self.shown.as_ref();
         // The time zone can change as well.
-        let changed = old.is_none_or(|shown| {
-            shown.now.date() != date || shown.now.time_zone() != cx.now.time_zone()
-        });
+        let changed = old
+            .is_none_or(|shown| shown.date != date || shown.now.time_zone() != cx.now.time_zone());
         if changed {
             self.shown = Some(Shown::on(date, self.place, cx).expect("the date has a next one"));
         }
-        let midnight = cx.now.tomorrow().and_then(|day| day.start_of_day());
-        let midnight = midnight.expect("there is a tomorrow").timestamp();
+        let midnight = next_midnight(&flipped).timestamp();
         Update {
             changed,
             wake: Wake::At(midnight.as_millisecond() + OFFSET_MS),
@@ -113,11 +116,11 @@ impl Module for Sun {
         };
         let words = look.words;
         let sun = &shown.sun;
-        let lines = [(words.sunrise, sun.rise), (words.sunset, sun.set)];
+        let lines = [(words.sunrise, &sun.rises), (words.sunset, &sun.sets)];
         let mut lines: Vec<_> = lines
             .into_iter()
             .filter_map(|(name, at)| {
-                let at = at?.to_zoned_datetime(shown.now.time_zone().clone());
+                let at = at.first()?.to_zoned_datetime(shown.now.time_zone().clone());
                 let at = words.time(self.format, &at);
                 let name = write(name.into()).truncate().min_w(0.0);
                 let name = name.opacity(0.7).grow(1.0);

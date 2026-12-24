@@ -128,11 +128,10 @@ impl Module for News {
         Update {
             changed,
             // The first headlines wake the app themselves.
-            wake: Wake::At(if self.changes_at > now_ms {
-                self.changes_at
-            } else {
-                now_ms + 60_000
-            }),
+            wake: match self.shown {
+                Some(_) => Wake::At(self.changes_at),
+                None => Wake::Never,
+            },
         }
     }
 

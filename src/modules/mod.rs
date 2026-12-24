@@ -24,9 +24,11 @@ pub mod weather;
 use crate::config::PLACE_KEYS;
 use crate::mistakes::explain;
 use crate::words::Words;
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
 use rune::{Align, Color, El, Family, TextStyle, Tx, Waker};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 use toml::Table;
@@ -102,7 +104,7 @@ pub struct Look<'a> {
 pub struct Poll<'a> {
     /// What the config calls the module, like "date" or "date.paris".
     pub name: &'a str,
-    pub now: &'a jiff::ZonedDateTime,
+    pub now: &'a ZonedDateTime,
     /// Seconds on Rune's clock, for animations.
     pub clock: f64,
     pub tx: &'a mut Tx,
@@ -147,6 +149,18 @@ fn yes() -> bool {
 
 fn twelve() -> u8 {
     12
+}
+
+fn half_minute() -> String {
+    "30s".into()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Units {
+    #[default]
+    Imperial,
+    Metric,
 }
 
 fn color(hex: &str) -> Result<Color, String> {
@@ -196,6 +210,12 @@ pub fn calm(ms: i64) -> i64 {
     }
 }
 
+/// When the next day starts.
+fn next_midnight(now: &ZonedDateTime) -> ZonedDateTime {
+    let day = now.tomorrow().and_then(|day| day.start_of_day());
+    day.expect("there is a tomorrow")
+}
+
 /// How to write a time of day on a 12 or 24-hour clock.
 fn clock_format(hours: u8) -> Result<&'static str, String> {
     match hours {
@@ -223,6 +243,23 @@ fn short_day(date: Date, today: Date, words: &Words) -> String {
     } else {
         words.short_date(date)
     }
+}
+
+/// A name and what it is now, for a list that is `width` wide.
+fn labelled(name: &str, value: &str, faded: bool, color: Color, width: f32, look: &Look) -> El {
+    let h = look.size;
+    let line = |what: &str| {
+        rune::text(what)
+            .font(TextStyle::new(h, 500.0).family(look.font))
+            .color(color)
+            .truncate()
+    };
+    let value = line(value).max_w(width * 0.65);
+    rune::row()
+        .items_center()
+        .gap(h * 0.6)
+        .child(line(name).opacity(0.6).grow(1.0).min_w(0.0))
+        .child(if faded { value.opacity(0.4) } else { value })
 }
 
 /// Text with a soft shadow, to stay readable over a bright picture.

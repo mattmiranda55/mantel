@@ -5,8 +5,8 @@ mod month;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, problem,
-    settings, twelve, white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name,
+    next_midnight, problem, settings, twelve, white, yes,
 };
 use crate::words::{Words, fill};
 use ics::{Event, Source};
@@ -198,10 +198,13 @@ impl When {
                 until_day(last)
             };
         }
+        // At midnight it ends today, not tomorrow.
+        let last = event.end - 1.millisecond();
+        let last = last.to_zoned_datetime(zone.clone()).date();
         match time_format {
-            Some(format) if end.date() == today => until(&words.time(format, &end)),
-            None if end.date() == today => on(words.today, None),
-            _ => until_day(end.date()),
+            Some(format) if last <= today => until(&words.time(format, &end)),
+            None if last <= today => on(words.today, None),
+            _ => until_day(last),
         }
     }
 
@@ -228,9 +231,7 @@ impl Events {
         events.truncate(self.count);
         events
     }
-}
 
-impl Events {
     fn text(&self, what: &str, size: f32, look: &Look) -> El {
         text(what)
             .font(TextStyle::new(size, 500.0).family(look.font))
@@ -337,12 +338,7 @@ impl Module for Events {
         if heard || due {
             self.now = cx.now.clone();
             let now = self.now.timestamp();
-            let midnight = self
-                .now
-                .tomorrow()
-                .and_then(|day| day.start_of_day())
-                .expect("there is a tomorrow")
-                .timestamp();
+            let midnight = next_midnight(&self.now).timestamp();
             let events = self.upcoming();
             let times = events
                 .iter()
@@ -362,11 +358,7 @@ impl Module for Events {
             return self.month(look);
         }
         let h = look.size;
-        let line = |what: String| {
-            text(what)
-                .font(TextStyle::new(h, 500.0).family(look.font))
-                .color(self.color)
-        };
+        let line = |what: &str| self.text(what, h, look);
         let events = self.upcoming();
         let fetches = || self.calendars.iter().flat_map(|c| &c.fetch);
         if events.is_empty() {
@@ -374,7 +366,7 @@ impl Module for Events {
                 return problem(look.name, why, look);
             }
             let loaded = fetches().any(|f| f.value.is_some());
-            return el().children(loaded.then(|| line(look.words.no_events.into()).opacity(0.6)));
+            return el().children(loaded.then(|| line(look.words.no_events).opacity(0.6)));
         }
         let row = |event: &Event, dot: Color, when: Option<String>| {
             let dot = || el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot);
@@ -382,8 +374,13 @@ impl Module for Events {
                 .items_center()
                 .gap(h * 0.6)
                 .children(self.dots.then(dot))
-                .child(line(event.title.clone()).truncate().grow(1.0).min_w(0.0))
-                .children(when.map(|when| line(when).opacity(0.6)))
+                .child(
+                    line(event.title.as_deref().unwrap_or(look.words.untitled))
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .children(when.map(|when| line(&when).opacity(0.6)))
         };
         let mut lines = Vec::new();
         let mut day = None;
@@ -398,7 +395,7 @@ impl Module for Events {
             let date = start.to_zoned_datetime(self.now.time_zone().clone()).date();
             if day != Some(date) {
                 let name = day_name(date, self.now.date(), look.words);
-                let name = line(name).opacity(0.6);
+                let name = line(&name).opacity(0.6);
                 lines.push(if day.is_some() {
                     name.pt(h * 0.5)
                 } else {
@@ -452,7 +449,7 @@ mod tests {
         let say = |start: &str, end: &str, all_day: bool| {
             let at = |time: &str| format!("2026-{time}:00-05:00").parse().unwrap();
             let event = Event {
-                title: String::new(),
+                title: None,
                 start: at(start),
                 end: at(end),
                 all_day,
@@ -488,6 +485,10 @@ mod tests {
             say("12-24T09:00", "12-25T10:00", false),
             ["Until tomorrow", "Until tomorrow"]
         );
+        assert_eq!(
+            say("12-24T08:00", "12-25T00:00", false),
+            ["Until 12:00 AM", "Today"]
+        );
     }
 
     #[test]
@@ -496,7 +497,7 @@ mod tests {
         let rest = |start: &str, end: &str, all_day: bool| {
             let at = |time: &str| format!("2026-{time}:00-05:00").parse().unwrap();
             let event = Event {
-                title: String::new(),
+                title: None,
                 start: at(start),
                 end: at(end),
                 all_day,

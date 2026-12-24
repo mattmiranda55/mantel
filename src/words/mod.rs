@@ -40,6 +40,8 @@ pub struct Words {
     pub until: &'static str,
 
     pub no_events: &'static str,
+    /// An event without a name.
+    pub untitled: &'static str,
     pub no_games: &'static str,
 
     pub just_now: &'static str,

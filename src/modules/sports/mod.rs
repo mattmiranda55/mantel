@@ -5,7 +5,7 @@ mod espn;
 use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, duration,
-    problem, settings, twelve, white, yes,
+    next_midnight, problem, settings, twelve, white, yes,
 };
 use crate::words::Words;
 use espn::{Game, Side, State, Team};
@@ -124,8 +124,7 @@ impl Module for Sports {
         let due = cx.now.timestamp().as_millisecond() >= self.changes_at;
         if heard || due {
             self.now = cx.now.clone();
-            let midnight = self.now.tomorrow().and_then(|day| day.start_of_day());
-            let midnight = midnight.expect("there is a tomorrow").timestamp();
+            let midnight = next_midnight(&self.now).timestamp();
             self.changes_at = midnight.as_millisecond() + OFFSET_MS;
         }
         Update {

@@ -26,11 +26,11 @@ impl Place {
     }
 }
 
-/// The sun on one date. Near the poles it doesn't rise and set every day.
+/// The sun on one date. Near the poles it doesn't rise and set every day, or sets twice on one.
 #[derive(Debug, PartialEq)]
 pub struct Day {
-    pub rise: Option<Timestamp>,
-    pub set: Option<Timestamp>,
+    pub rises: Vec<Timestamp>,
+    pub sets: Vec<Timestamp>,
     /// Whether the sun is up as the date starts.
     pub starts_up: bool,
 }
@@ -110,22 +110,13 @@ pub fn day(place: Place, date: Date, zone: &TimeZone) -> Result<Day, jiff::Error
         .tomorrow()?
         .to_zoned_datetime(zone.clone())?
         .timestamp();
-    let mut day = Day {
-        rise: None,
-        set: None,
+    let next = |at: &Timestamp| next_crossing(place, *at, end);
+    let (rises, sets) = std::iter::successors(next(&start), next).partition(|at| is_up(place, *at));
+    Ok(Day {
+        rises,
+        sets,
         starts_up: is_up(place, start),
-    };
-    let mut from = start;
-    while let Some(at) = next_crossing(place, from, end) {
-        let which = if is_up(place, at) {
-            &mut day.rise
-        } else {
-            &mut day.set
-        };
-        which.get_or_insert(at);
-        from = at;
-    }
-    Ok(day)
+    })
 }
 
 /// How far the moon has gone from the sun, in degrees: 0 is new, 90 the first quarter and 180 full.
@@ -179,7 +170,7 @@ mod tests {
 
     fn check(place: (f64, f64, &str), date: &str, rise: &str, set: &str) {
         let (day, zone) = on(place, date);
-        for (at, expected) in [(day.rise, rise), (day.set, set)] {
+        for (at, expected) in [(day.rises.first(), rise), (day.sets.first(), set)] {
             let at = at.unwrap().to_zoned_datetime(zone.clone());
             let expected = format!("{date}T{expected}[{}]", place.2);
             let expected: jiff::ZonedDateTime = expected.parse().unwrap();
@@ -200,7 +191,7 @@ mod tests {
         check(PARIS, "2027-03-28", "07:38", "20:15");
         // The sun sets after midnight, so this date starts with the sunset of the day before.
         let (day, _) = on(FAIRBANKS, "2027-06-21");
-        assert!(day.starts_up && day.set < day.rise);
+        assert!(day.starts_up && day.sets[0] < day.rises[0]);
         check(FAIRBANKS, "2027-06-21", "02:57", "00:47");
     }
 
@@ -208,7 +199,7 @@ mod tests {
     fn near_the_poles_some_days_have_no_sunrise() {
         let stays = |date: &str| {
             let (day, _) = on(TROMSO, date);
-            (day.rise.is_none() && day.set.is_none()).then_some(day.starts_up)
+            (day.rises.is_empty() && day.sets.is_empty()).then_some(day.starts_up)
         };
         assert_eq!([stays("2027-05-15"), stays("2027-07-30")], [None, None]);
         assert_eq!(stays("2027-05-20"), Some(true));

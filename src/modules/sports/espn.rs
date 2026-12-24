@@ -344,12 +344,7 @@ impl Team {
 
     /// Nothing means that ESPN doesn't know the team.
     fn get<T: DeserializeOwned>(&self, link: &str) -> Result<Option<T>, String> {
-        let text = match self
-            .agent
-            .get(link)
-            .call()
-            .and_then(|mut reply| reply.body_mut().read_to_string())
-        {
+        let text = match fetch::text(&self.agent, link) {
             Ok(text) => text,
             Err(ureq::Error::StatusCode(400 | 404)) => return Ok(None),
             Err(e) => return Err(format!("cannot get the games from ESPN: {e}")),

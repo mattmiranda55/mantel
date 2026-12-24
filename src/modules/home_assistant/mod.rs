@@ -4,11 +4,12 @@ mod api;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
+    Kind, Look, Module, Poll, Update, Wake, calm, color, every_ms, half_minute, labelled, problem,
+    settings, white,
 };
 use crate::words::Words;
 use api::{Api, Entity, State, Thing};
-use rune::{Color, El, TextStyle, col, el, row, text};
+use rune::{Color, El, col, el};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
@@ -35,17 +36,12 @@ struct Settings {
     color: String,
 }
 
-fn half_minute() -> String {
-    "30s".into()
-}
-
 struct Home {
     api: Option<Api>,
     fetch: Option<Fetch<Vec<Thing>>>,
     every_ms: i64,
     color: Color,
-    /// When the states are too old to trust, in Unix milliseconds. Only while fetching fails.
-    old_at: Option<i64>,
+    /// Whether the states are too old to trust.
     old: bool,
 }
 
@@ -60,7 +56,6 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         fetch: None,
         every_ms: every,
         color: color(&s.color)?,
-        old_at: None,
         old: false,
     }))
 }
@@ -95,13 +90,12 @@ impl Module for Home {
         });
         let heard = fetch.listen();
         let now_ms = cx.now.timestamp().as_millisecond();
-        self.old_at = fetch.problem.as_ref().map(|_| {
-            let at = next_change(now_ms + OLD_AFTER * self.every_ms, 1_000);
-            self.old_at.unwrap_or(at)
-        });
-        let old = self.old_at.is_some_and(|at| at <= now_ms);
+        let old_at = fetch
+            .failing_since
+            .map(|since| calm(since.as_millisecond() + OLD_AFTER * self.every_ms));
+        let old = old_at.is_some_and(|at| at <= now_ms);
         let aged = std::mem::replace(&mut self.old, old) != old;
-        let wake = self.old_at.filter(|_| !old);
+        let wake = old_at.filter(|_| !old);
         Update {
             changed: heard || aged,
             wake: wake.map_or(Wake::Never, Wake::At),
@@ -116,20 +110,10 @@ impl Module for Home {
             return el().children(why.map(|why| problem(look.name, why, look)));
         };
         let width = look.width.unwrap_or(h * 16.0);
-        let line = |what: &str| {
-            text(what)
-                .font(TextStyle::new(h, 500.0).family(look.font))
-                .color(self.color)
-                .truncate()
-        };
         let things = things.iter().map(|thing| {
             let faded = matches!(thing.state, State::Unknown | State::Missing);
-            let state = line(say(&thing.state, look.words)).max_w(width * 0.6);
-            row()
-                .items_center()
-                .gap(h * 0.6)
-                .child(line(&thing.name).opacity(0.6).grow(1.0).min_w(0.0))
-                .child(if faded { state.opacity(0.4) } else { state })
+            let state = say(&thing.state, look.words);
+            labelled(&thing.name, state, faded, self.color, width, look)
         });
         let things = col().w(width).gap(h * 0.55).children(things);
         if self.old {
