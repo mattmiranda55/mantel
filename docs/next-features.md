@@ -231,7 +231,7 @@ how the features before them were done.
 - [x] 1.3 Betas only for those who ask, once there is a stable release
 
 **2. Pages**
-- [ ] 2.1 Hours of the day (`src/hours.rs`)
+- [x] 2.1 Hours of the day (`src/hours.rs`)
 - [ ] 2.2 Read `[pages]` from the config
 - [ ] 2.3 Show one page at a time
 - [ ] 2.4 Turn pages by time
