@@ -313,6 +313,7 @@ calendars = [
 | `events` | `5` | The most to show. |
 | `days` | `365` | How far ahead to look. |
 | `hours` | `12` | `12` or `24`. |
+| `hide` | | Events to leave out: `hide = ["busy", "team sync"]` hides those with one of these in their title. Capitals don't matter, and only whole words count. |
 | `dots` | `true` | The colors that show which calendar an event is from. |
 | `times` | `true` | `false` only shows the day. |
 | `layout` | `"list"` | `"days"` has a heading for each day, and `"month"` draws the whole month. |
@@ -325,6 +326,7 @@ Each entry of `calendars` has:
 | Setting | Default | |
 |---|---|---|
 | `link` | | The ICS link that iCloud, Google or Outlook gives you. Anyone who has it can read the calendar. |
+| `file` | | Or an ICS file on this machine, which starts with `/` or `~/`. |
 | `color` | `"#5cb0ff"` | The color of its dots. |
 
 A month has a dot under a day for each calendar that has something on it, up to three. `events`, `days`, `hours` and

@@ -5,11 +5,11 @@ mod month;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name,
-    next_midnight, problem, settings, twelve, white, yes,
+    Hidden, Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name,
+    next_midnight, problem, settings, twelve, white, whole_path, yes,
 };
 use crate::words::{Words, fill};
-use ics::{Event, Source};
+use ics::{Event, Place, Source};
 use jiff::civil::{Date, Weekday};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use rune::{Align, Color, El, TextStyle, col, el, row, text};
@@ -19,7 +19,7 @@ use toml::Table;
 
 pub const KIND: Kind = Kind {
     name: "calendar",
-    private: &[],
+    private: &["file", "hide"],
     build,
 };
 
@@ -37,6 +37,9 @@ struct Settings {
     days: i64,
     #[serde(default = "twelve")]
     hours: u8,
+    /// Leaves out events with one of these in their title.
+    #[serde(default)]
+    hide: Vec<String>,
     /// Shows which calendar an event is from.
     #[serde(default = "yes")]
     dots: bool,
@@ -77,7 +80,8 @@ enum WeekStart {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Calendar {
-    link: String,
+    link: Option<String>,
+    file: Option<String>,
     /// The color of the dot by its events.
     #[serde(default = "blue")]
     color: String,
@@ -132,13 +136,26 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     } else {
         0..s.days
     };
+    let hide = Hidden::new(&s.hide)?;
     let calendars = s.calendars.iter().map(|calendar| {
-        let schemes = ["https://", "http://", "webcal://"];
-        if !schemes.iter().any(|s| calendar.link.starts_with(s)) {
-            return Err("each calendar's link has to start with https:// or webcal://".into());
-        }
+        let place = match (&calendar.link, &calendar.file) {
+            (Some(link), None) => {
+                let schemes = ["https://", "http://", "webcal://"];
+                if !schemes.iter().any(|s| link.starts_with(s)) {
+                    return Err(
+                        "each calendar's link has to start with https:// or webcal://".into(),
+                    );
+                }
+                Place::link(link)
+            }
+            (None, Some(file)) => {
+                let path = whole_path(file)?;
+                Place::File(path.ok_or("a calendar's file has to start with \"/\" or \"~/\"")?)
+            }
+            _ => return Err("calendars need either a link or a file each".into()),
+        };
         Ok(Shown {
-            source: Some(Source::new(&calendar.link, days.clone())),
+            source: Some(Source::new(place, days.clone(), hide.clone())),
             fetch: None,
             color: color(&calendar.color)?,
         })
@@ -433,6 +450,19 @@ mod tests {
         let error = try_build(file).unwrap();
         assert!(error.contains("https://") && !error.contains("secret"));
         for (bad, says) in [
+            ("[{}]", "either a link or a file"),
+            (
+                "[{ link = 'https://x.test', file = '/a.ics' }]",
+                "either a link",
+            ),
+            ("[{ file = 'a.ics' }]", "a calendar's file"),
+        ] {
+            let error = try_build(&format!("calendars = {bad}")).unwrap();
+            assert!(error.contains(says), "{error}");
+        }
+        assert_eq!(try_build("calendars = [{ file = '~/a.ics' }]"), None);
+        for (bad, says) in [
+            ("hide = ['a', '']", "hide"),
             ("events = 0", "events"),
             ("days = 0", "days"),
             ("hours = 13", "13"),

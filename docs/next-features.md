@@ -305,6 +305,7 @@ how the features before them were done.
 **17. My own ideas**, chosen under [Your own ideas](#your-own-ideas)
 - [x] 17.1 A time zone: `timezone = "Europe/Paris"` for `clock`, `flip-clock`, `date` and `sun`
 - [x] 17.2 Wind, humidity and the UV index for `weather`
+- [x] 17.3 `hide` for `calendar`, and calendars from a file
 
 ## The features
 

@@ -1,5 +1,6 @@
 //! Reads events from ICS calendars.
 
+use crate::modules::Hidden;
 use crate::modules::fetch::{self, host};
 use calcard::common::PartialDateTime;
 use calcard::common::timezone::Tz;
@@ -13,15 +14,36 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
 use std::ops::Range;
+use std::path::PathBuf;
 use ureq::Agent;
 
 /// Far more than the repeats in a real calendar, to stop a rule that repeats every second.
 const MOST: usize = 1_000_000;
+const MOST_BYTES: u64 = 50 << 20;
+
+/// Where a calendar is.
+pub enum Place {
+    Link(String),
+    File(PathBuf),
+}
+
+impl Place {
+    pub fn link(link: &str) -> Self {
+        // Calendar apps hand out webcal links, which are web links under another name.
+        Self::Link(match link.strip_prefix("webcal://") {
+            Some(rest) => format!("https://{rest}"),
+            None => link.to_owned(),
+        })
+    }
+}
 
 pub struct Source {
     agent: Agent,
-    link: String,
+    place: Place,
+    hide: Hidden,
     days: Range<i64>,
 }
 
@@ -37,38 +59,42 @@ pub struct Event {
 
 impl Source {
     /// `days` is what to read, counted from now. What is over by then is left out.
-    pub fn new(link: &str, days: Range<i64>) -> Self {
-        // Calendar apps hand out webcal links, which are web links under another name.
-        let link = match link.strip_prefix("webcal://") {
-            Some(rest) => format!("https://{rest}"),
-            None => link.to_owned(),
-        };
+    pub fn new(place: Place, days: Range<i64>, hide: Hidden) -> Self {
         Self {
             agent: fetch::agent(),
-            link,
+            place,
+            hide,
             days,
         }
     }
 
     /// `name` is the section to name in messages.
     pub fn fetch(&self, name: &str) -> Result<Vec<Event>, String> {
-        let host = host(&self.link);
-        let text = self
-            .agent
-            .get(&self.link)
-            .call()
-            .and_then(|mut reply| {
-                let body = reply.body_mut().with_config().limit(50 << 20);
-                body.read_to_vec()
-            })
-            .map_err(|e| format!("cannot get the calendar from {host}: {e}"))?;
-        events(
-            name,
-            &String::from_utf8_lossy(&text),
-            &ZonedDateTime::now(),
-            &self.days,
-        )
-        .map_err(|e| format!("{host}: {e}"))
+        let (from, text) = match &self.place {
+            Place::Link(link) => {
+                let host = host(link).to_owned();
+                let reply = self.agent.get(link).call();
+                let text = reply.and_then(|mut reply| {
+                    let body = reply.body_mut().with_config().limit(MOST_BYTES);
+                    body.read_to_vec()
+                });
+                let text = text.map_err(|e| format!("cannot get the calendar from {host}: {e}"))?;
+                (host, text)
+            }
+            Place::File(path) => {
+                let from = path.display().to_string();
+                let mut text = Vec::new();
+                File::open(path)
+                    .and_then(|file| file.take(MOST_BYTES).read_to_end(&mut text))
+                    .map_err(|e| format!("cannot read {from}: {e}"))?;
+                (from, text)
+            }
+        };
+        let text = String::from_utf8_lossy(&text);
+        let mut events = events(name, &text, &ZonedDateTime::now(), &self.days)
+            .map_err(|e| format!("{from}: {e}"))?;
+        events.retain(|event| !self.hide.is_in(event.title.as_deref().unwrap_or_default()));
+        Ok(events)
     }
 }
 
@@ -279,6 +305,24 @@ mod tests {
 
     fn event(uid: &str, title: &str, rest: &str) -> String {
         format!("BEGIN:VEVENT\nUID:{uid}\nSUMMARY:{title}\n{rest}\nEND:VEVENT\n")
+    }
+
+    #[test]
+    fn a_file_works_like_a_link() {
+        let path = std::env::temp_dir().join(format!("mantel-{}.ics", std::process::id()));
+        let day = ZonedDateTime::now().tomorrow().unwrap().strftime("%Y%m%d");
+        let start = format!("DTSTART;VALUE=DATE:{day}");
+        let events = event("a", "Busy", &start) + &event("b", "Lunch", &start);
+        let text = format!("BEGIN:VCALENDAR\nVERSION:2.0\n{events}END:VCALENDAR\n");
+        std::fs::write(&path, text).unwrap();
+        let hide = Hidden::new(&["busy".into()]).unwrap();
+        let source = Source::new(Place::File(path.clone()), 0..9, hide);
+        let events = source.fetch("calendar").unwrap();
+        let titles: Vec<_> = events.iter().map(|e| e.title.as_deref()).collect();
+        assert_eq!(titles, [Some("Lunch")]);
+        std::fs::remove_file(path).unwrap();
+        let error = source.fetch("calendar").unwrap_err();
+        assert!(error.starts_with("cannot read /"), "{error}");
     }
 
     #[test]

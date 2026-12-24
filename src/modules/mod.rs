@@ -168,6 +168,38 @@ fn color(hex: &str) -> Result<Color, String> {
     rune::color::hex(hex).ok_or(format!("color {hex:?} is not like \"#ffffff\""))
 }
 
+/// Words that keep something off the screen, such as the title of an event.
+#[derive(Clone)]
+struct Hidden(Vec<String>);
+
+impl Hidden {
+    fn new(words: &[String]) -> Result<Self, String> {
+        let words: Vec<_> = words
+            .iter()
+            .map(|word| word.trim().to_lowercase())
+            .collect();
+        if words.iter().any(String::is_empty) {
+            return Err("hide has an empty text".into());
+        }
+        Ok(Self(words))
+    }
+
+    /// Whether one of them is in there, not counting parts of longer words.
+    fn is_in(&self, text: &str) -> bool {
+        let text = text.to_lowercase();
+        self.0.iter().any(|word| {
+            text.match_indices(word).any(|(at, _)| {
+                let before = text[..at].chars().next_back();
+                let after = text[at + word.len()..].chars().next();
+                ![before, after]
+                    .iter()
+                    .flatten()
+                    .any(|c| c.is_alphanumeric())
+            })
+        })
+    }
+}
+
 /// Reads a path that starts with `/` or `~/`. Any other gives `None`.
 pub fn whole_path(path: &str) -> Result<Option<PathBuf>, String> {
     if let Some(rest) = path.strip_prefix("~/") {
@@ -300,6 +332,22 @@ fn problem(name: &str, why: &str, look: &Look) -> El {
 mod tests {
     use super::*;
     use crate::words::EN;
+
+    #[test]
+    fn whole_words_hide_something() {
+        let hidden = |words: &[&str], text| {
+            let words: Vec<_> = words.iter().map(|word| word.to_string()).collect();
+            Hidden::new(&words).unwrap().is_in(text)
+        };
+        assert!(!hidden(&[], "War"));
+        assert!(hidden(&["war"], "Star War: the end") && hidden(&["war"], "WAR"));
+        assert!(!hidden(&["war"], "An award for software"));
+        assert!(hidden(&["war"], "An award for a war"));
+        assert!(hidden(&["x", " Team Sync "], "Weekly team sync!"));
+        assert!(hidden(&["école"], "L'École") && !hidden(&["cole"], "École"));
+        assert!(hidden(&["🎂"], "🎂 Anna"));
+        assert!(Hidden::new(&[" ".into()]).is_err());
+    }
 
     #[test]
     fn days_have_short_names() {
