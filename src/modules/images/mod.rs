@@ -330,6 +330,11 @@ impl Module for Images {
             (None, None) => place,
         }
     }
+
+    /// It only knows which size to load once it has been drawn.
+    fn loads_ahead(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

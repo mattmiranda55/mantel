@@ -2,7 +2,7 @@
 
 use crate::config::Page;
 use crate::modules::{OFFSET_MS, next_change};
-use jiff::ZonedDateTime;
+use jiff::{Timestamp, ZonedDateTime};
 
 #[derive(Default)]
 pub struct Pages {
@@ -12,6 +12,8 @@ pub struct Pages {
     current: Option<String>,
     /// In Unix milliseconds. Nothing turns if no other page can come.
     pub turns_at: Option<i64>,
+    /// The name of the page that comes then.
+    coming: Option<String>,
 }
 
 fn is_open(page: &Page, now: &ZonedDateTime) -> bool {
@@ -47,13 +49,14 @@ impl Pages {
     }
 
     fn turn(&mut self, now: &ZonedDateTime) -> bool {
-        let next = self.next(now).map(|page| page.name.clone());
+        let next = self.next(now);
         let turned = next != self.current;
         self.current = next;
         self.plan(now);
         turned
     }
 
+    /// Works out when the page turns, and to which one.
     fn plan(&mut self, now: &ZonedDateTime) {
         let open = self.list.iter().filter(|page| is_open(page, now)).count();
         let every =
@@ -61,6 +64,17 @@ impl Pages {
         let hours = self.list.iter().filter_map(|page| page.hours);
         let hours = hours.map(|hours| hours.next_change(now).as_millisecond() + OFFSET_MS);
         self.turns_at = every.into_iter().chain(hours).min();
+        let turns_at = self
+            .turns_at
+            .and_then(|ms| Timestamp::from_millisecond(ms).ok());
+        let zone = now.time_zone();
+        self.coming = turns_at.and_then(|at| self.next(&at.to_zoned_datetime(zone.clone())));
+    }
+
+    /// The page that would come after the current one at a time.
+    fn next(&self, at: &ZonedDateTime) -> Option<String> {
+        let index = next_page(&self.list, self.current.as_deref(), at)?;
+        Some(self.list[index].name.clone())
     }
 
     fn current(&self) -> Option<&Page> {
@@ -68,15 +82,18 @@ impl Pages {
         self.list.iter().find(|page| page.name == *name)
     }
 
-    /// The page that would come at a time.
-    pub fn next(&self, at: &ZonedDateTime) -> Option<&Page> {
-        next_page(&self.list, self.current.as_deref(), at).map(|index| &self.list[index])
-    }
-
     /// Whether a module is on screen, because it is on this page or on every page.
     pub fn shows(&self, module: &str) -> bool {
         let has = |page: &Page| page.modules.iter().any(|name| name == module);
         self.current().is_some_and(has) || !self.list.iter().any(has)
+    }
+
+    /// When a module gets on screen, if the next page has it and this one doesn't.
+    pub fn comes_at(&self, module: &str) -> Option<i64> {
+        let coming = |page: &&Page| Some(&page.name) == self.coming.as_ref();
+        let page = self.list.iter().find(coming)?;
+        let comes = page.modules.iter().any(|name| name == module) && !self.shows(module);
+        self.turns_at.filter(|_| comes)
     }
 }
 
@@ -103,7 +120,7 @@ mod tests {
     fn follow(pages: &mut Pages, from: &str, turns: usize) -> Vec<String> {
         let mut now = at(from);
         let turn = |_| {
-            let next = jiff::Timestamp::from_millisecond(pages.turns_at?).unwrap();
+            let next = Timestamp::from_millisecond(pages.turns_at?).unwrap();
             assert!(next > now.timestamp());
             now = next.to_zoned_datetime(now.time_zone().clone());
             pages.turn_if_due(&now);
@@ -197,5 +214,10 @@ mod tests {
         pages.turn(&at("12:00:10"));
         assert_eq!(shown(&pages), [true, false, true, true]);
         assert_eq!(shown(&Pages::default()), [true; 4]);
+
+        let comes = ["clock", "date.a", "date.b", "news"].map(|module| pages.comes_at(module));
+        let turn = at("12:01:02").timestamp().as_millisecond();
+        assert_eq!(comes, [None, Some(turn), None, None]);
+        assert_eq!(Pages::default().comes_at("clock"), None);
     }
 }

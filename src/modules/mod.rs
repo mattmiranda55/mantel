@@ -48,6 +48,12 @@ pub trait Module {
 
     /// Called when the module goes off the screen, because its page turned.
     fn hide(&mut self) {}
+
+    /// Whether it needs time to get ready before its page shows. It is then drawn to nowhere and
+    /// polled from five seconds before.
+    fn loads_ahead(&self) -> bool {
+        false
+    }
 }
 
 /// How to draw a module.

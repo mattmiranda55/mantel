@@ -9,7 +9,7 @@ use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
     col, el, text,
 };
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -20,6 +20,12 @@ const LOOK_EVERY: Duration = Duration::from_millis(500);
 
 /// How long after a new layout to poll again, once modules know the size they are drawn at.
 const SETTLE_MS: i64 = 100;
+
+/// How long before a page turns to get the pictures on the next one ready.
+const AHEAD_MS: i64 = 5_000;
+
+/// The space around a module in a card, as a part of the screen's height.
+const CARD_EDGE: f32 = 0.02;
 
 type Text = Result<String, String>;
 
@@ -44,6 +50,8 @@ struct State {
     first_text: Option<Text>,
     edits: Option<Receiver<Text>>,
     waker: Option<Waker>,
+    /// Width, height and display scale, as they were last drawn.
+    window: Cell<Option<[f32; 3]>>,
     /// Changes unseen every frame while something moves. Rune skips a frame when nothing changes.
     tick: Live<Color>,
     stats: Stats,
@@ -171,8 +179,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let turned = s.pages.turn_if_due(&now);
     changed |= turned;
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
-    let settled = now.timestamp().as_millisecond() + SETTLE_MS;
-    let mut wake = (loaded || turned).then_some(Wake::At(settled));
+    let now_ms = now.timestamp().as_millisecond();
+    let mut wake = (loaded || turned).then_some(Wake::At(now_ms + SETTLE_MS));
     let mut wake_by = |new: Wake| wake = Some(wake.map_or(new, |soonest: Wake| soonest.min(new)));
     if let Some(at) = s.pages.turns_at {
         wake_by(Wake::At(at));
@@ -180,8 +188,19 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     for shown in &mut s.modules {
         let on = s.pages.shows(&shown.entry.name);
         let was_on = shown.on.replace(on);
+        let comes_at = s.pages.comes_at(&shown.entry.name);
+        let load_at = comes_at.filter(|_| shown.module.loads_ahead());
+        let ahead = load_at.is_some_and(|at| at - AHEAD_MS <= now_ms);
+        if ahead {
+            if let Some(window) = s.window.get() {
+                let look = look(&shown.entry, &s.screen, &s.fonts, window);
+                shown.module.view(&look);
+            }
+        } else if let Some(at) = load_at {
+            wake_by(Wake::At(at - AHEAD_MS));
+        }
         // The first poll starts the fetching, so it can't wait for the module's page.
-        if on || was_on.is_none() {
+        if on || ahead || was_on.is_none() {
             let update = shown.module.poll(&mut Poll {
                 name: &shown.entry.name,
                 now: &now,
@@ -295,42 +314,50 @@ fn place(module: El, x: f32, y: f32, anchor: Anchor) -> El {
     point.child(module)
 }
 
+/// How to draw a module in a window of that width, height and scale.
+fn look<'a>(
+    entry: &'a Entry,
+    screen: &Screen,
+    fonts: &HashMap<String, Family>,
+    [w, h, scale]: [f32; 3],
+) -> Look<'a> {
+    let at = &entry.place;
+    let font = at.font.as_ref().or(screen.font.as_ref());
+    let edge = if at.card { h * CARD_EDGE } else { 0.0 };
+    Look {
+        name: &entry.name,
+        size: at.size.of(h),
+        scale,
+        font: font.map_or(Family::Sans, |name| fonts[name]),
+        width: at.width.map(|width| width.of(w) - 2.0 * edge),
+        align: align(at.anchor),
+        screen_w: w,
+    }
+}
+
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
     let scale = cx.env().scale;
+    s.window.set(Some([w, h, scale]));
     let on = s.modules.iter().filter(|shown| shown.on == Some(true));
     let modules = on.map(|shown| {
         let at = &shown.entry.place;
-        let font = at
-            .font
-            .as_ref()
-            .or(s.screen.font.as_ref())
-            .map_or(Family::Sans, |name| s.fonts[name]);
-        let edge = if at.card { h * 0.02 } else { 0.0 };
-        let width = at.width.map(|width| width.of(w) - 2.0 * edge);
-        let module = shown.module.view(&Look {
-            name: &shown.entry.name,
-            size: at.size.of(h),
-            scale,
-            font,
-            width,
-            align: align(at.anchor),
-            screen_w: w,
-        });
+        let look = look(&shown.entry, &s.screen, &s.fonts, [w, h, scale]);
+        let module = shown.module.view(&look);
         let module = match &at.title {
             Some(title) => col()
                 .gap(h * 0.012)
                 .child(
                     text(title.as_str())
-                        .font(TextStyle::new(h * 0.019, 500.0).family(font))
+                        .font(TextStyle::new(h * 0.019, 500.0).family(look.font))
                         .color(Color::WHITE.alpha(0.6))
-                        .align(align(at.anchor)),
+                        .align(look.align),
                 )
                 .child(module),
             None => module,
         };
         let module = if at.card {
-            el().padding(edge)
+            el().padding(h * CARD_EDGE)
                 .radius(h * 0.017)
                 .fill(color(&s.screen.card))
                 .border(1.0, color(&s.screen.card_border))
@@ -401,6 +428,7 @@ impl State {
             first_text,
             edits: None,
             waker: None,
+            window: Cell::new(None),
             tick: Live::new(Color::TRANSPARENT),
             stats: Stats {
                 gpu: RefCell::default(),
