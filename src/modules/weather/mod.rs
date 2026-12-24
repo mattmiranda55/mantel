@@ -216,9 +216,12 @@ impl Weather {
             Some(feels) => format!("{}  ·  Feels like {feels}", period.words),
             None => period.words.clone(),
         };
+        let words = self.text(words, h * 0.17, 500.0, look).truncate();
         let words = col()
+            .grow(1.0)
+            .min_w(0.0)
             .child(self.text(degrees(period.temperature), h * 0.5, 600.0, look))
-            .child(self.text(words, h * 0.17, 500.0, look).opacity(0.7));
+            .child(words.opacity(0.7));
         row()
             .items_center()
             .gap(h * 0.12)
