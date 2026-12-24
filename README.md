@@ -319,6 +319,9 @@ This shows what a command prints. It runs with `sh` in your home folder, so pipe
 fails, the screen shows the exit code and the last line of its error output. Programs that it leaves in the
 background are stopped when it ends. `mantel config export` hides the command.
 
+[Script recipes](docs/scripts.md) has commands to copy, for the Pi's temperature, Pi-hole, prices, trains and
+more.
+
 ### Countdowns
 
 ```toml

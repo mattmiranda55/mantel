@@ -262,7 +262,7 @@ how the features before them were done.
 - [x] 7.3 The other languages
 
 **8. For new users**
-- [ ] 8.1 Script recipes
+- [x] 8.1 Script recipes
 - [ ] 8.2 Screenshots in the README
 - [ ] 8.3 Licenses of what is built in
 
