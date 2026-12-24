@@ -115,7 +115,7 @@ main() {
     *) echo "Run \`~/.local/bin/mantel start\` to show it. After your next login, \`mantel\` is enough." ;;
     esac
     if [ -z "$installed" ] && [ "$arch" = aarch64 ]; then
-        echo "The screen stays black for about four minutes the first time, while the Pi prepares its graphics."
+        echo "The first time, it moves less smoothly for a few minutes, while the Pi prepares its graphics."
     fi
 }
 

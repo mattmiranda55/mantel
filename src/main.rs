@@ -6,6 +6,7 @@ mod cli;
 mod config;
 mod control;
 mod dashboard;
+mod graphics;
 mod hours;
 mod layouts;
 mod mistakes;

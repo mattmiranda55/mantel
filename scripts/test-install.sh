@@ -133,7 +133,7 @@ echo "A PC"
 home
 expect v0.2.0 "Run \`" ARCH=x86_64
 home
-expect v0.2.0 "four minutes"
+expect v0.2.0 "prepares its graphics"
 home v0.1.0
 rm "$root"/web/v0.2.0/mantel-x86_64-linux.tar.gz*
 expect v0.1.0 "only for the Raspberry Pi" ARCH=x86_64

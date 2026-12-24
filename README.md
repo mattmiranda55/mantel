@@ -28,7 +28,8 @@ show the dashboard:
 mantel start
 ```
 
-On a Pi, the screen stays black for about four minutes the first time, while it prepares its graphics.
+The first time, a Pi has to prepare its graphics, which can take a few minutes. The dashboard shows after some seconds, but moves less
+smoothly until then. At the end it goes black for a moment.
 
 `mantel start` runs it as a systemd user service, now and at every login. If something is wrong, look here:
 

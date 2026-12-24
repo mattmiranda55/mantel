@@ -185,9 +185,14 @@ What it took to reach 60 fps:
 - **Don't animate anything that needs an offscreen layer.** That includes 3D rotation and `scale_xy`,
   and here `live_opacity` too. `live_offset`, `live_w_frac` and `live_h_frac` don't use layers.
 - **Don't animate the whole screen.** Full-screen fades and slides between pages will be choppy.
-- **The first start on a new Pi shows nothing for almost four minutes** (228 s measured), while the graphics
-  driver compiles Rune's shaders into `~/.cache/mesa_shader_cache`. Later starts take a second.
-  `install.sh` warns about it.
+- **The first start on a new Pi used to show nothing for almost four minutes** (228 s measured), while the graphics
+  driver compiles Rune's shaders into `~/.cache/mesa_shader_cache`. A new Mesa or Rune does that again. `src/graphics.rs` deals with it:
+  - The driver compiled the biggest shader eight times to pick the best. `V3D_DEBUG=opt_compile_time` takes the first, which
+    is the same code. With Mesa 25.2.8 and a made-up Pi 4 on a PC, that is 37 s of compiling and not 140 s.
+  - If the graphics are not ready after five seconds, mantel starts itself again in a window that isn't transparent, which Rune draws on the
+    CPU meanwhile. A minute after the graphics chip took over it starts once more, transparent. `MANTEL_GRAPHICS` says which start it is.
+  - To try it without a Pi, build Mesa with `-Dtools=drm-shim -Dvulkan-drivers=broadcom` and preload `libv3d_noop_drm_shim.so`. It
+    compiles as the Pi does, but draws nothing.
 - Measure any new kind of animation on the Pi. Software rendering on a PC hides these costs.
 
 ## Next steps
@@ -197,7 +202,7 @@ What it took to reach 60 fps:
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
 2. More modules and layouts that other people would want.
-3. A faster first start.
+3. Time the first start on the Pi.
 
 ## Working on it
 

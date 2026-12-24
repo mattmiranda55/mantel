@@ -803,6 +803,7 @@ impl State {
 }
 
 pub fn run(path: PathBuf, fullscreen: bool) {
+    let preparing = crate::graphics::prepare();
     let text = read(&path);
     let state = State::new(path, Some(text));
     let meter = &state.stats.meter;
@@ -815,7 +816,7 @@ pub fn run(path: PathBuf, fullscreen: bool) {
         .full_screen(fullscreen)
         .keep_awake(fullscreen)
         // The page covers it all, but Rune clears a transparent window far more cheaply.
-        .transparent(true)
+        .transparent(!preparing)
         .on_frame_drawn(move |_| drawn.borrow_mut().drawn(Instant::now()))
         .on_frame_presented(move |f| presented.borrow_mut().presented(f.presented_at()))
         .run();
