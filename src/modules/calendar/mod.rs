@@ -41,8 +41,19 @@ struct Settings {
     /// Shows the time of day, and not only the day.
     #[serde(default = "yes")]
     times: bool,
+    #[serde(default)]
+    layout: Layout,
     #[serde(default = "white")]
     color: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Layout {
+    #[default]
+    List,
+    /// Under a heading for each day.
+    Days,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +89,7 @@ struct Events {
     dots: bool,
     /// Leaves out the time of day without it.
     time_format: Option<&'static str>,
+    layout: Layout,
     color: Color,
     now: ZonedDateTime,
     /// When an event starts or ends, or the day does.
@@ -111,42 +123,61 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         count: s.events,
         dots: s.dots,
         time_format: s.times.then_some(clock_format(s.hours)?),
+        layout: s.layout,
         color: color(&s.color)?,
         now: ZonedDateTime::default(),
         changes_at: 0,
     }))
 }
 
-/// Says when an event is, or when it ends if it has started.
-fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &Words) -> String {
-    let zone = now.time_zone();
-    let today = now.date();
-    let start = event.start.to_zoned_datetime(zone.clone());
-    let end = event.end.to_zoned_datetime(zone.clone());
-    let until = |what: &str| fill(words.until, what);
-    let until_day = |date| {
-        let day = day_name(date, today, words);
-        until(&day.replace(words.tomorrow, &words.tomorrow.to_lowercase()))
-    };
-    if event.start > now.timestamp() {
-        let day = day_name(start.date(), today, words);
-        return match time_format {
-            Some(format) if !event.all_day => format!("{day} {}", words.time(format, &start)),
-            _ => day,
+/// The words for when an event is, or when it ends if it has started.
+struct When {
+    /// Only if the rest doesn't say it.
+    day: Option<String>,
+    rest: Option<String>,
+}
+
+impl When {
+    fn new(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &Words) -> Self {
+        let zone = now.time_zone();
+        let today = now.date();
+        let start = event.start.to_zoned_datetime(zone.clone());
+        let end = event.end.to_zoned_datetime(zone.clone());
+        let on = |day: &str, time| Self {
+            day: Some(day.into()),
+            rest: time,
         };
-    }
-    if event.all_day {
-        let last = end.date().saturating_sub(1.day());
-        return if last <= today {
-            words.today.into()
-        } else {
-            until_day(last)
+        let until = |what: &str| Self {
+            day: None,
+            rest: Some(fill(words.until, what)),
         };
+        let until_day = |date| {
+            let day = day_name(date, today, words);
+            until(&day.replace(words.tomorrow, &words.tomorrow.to_lowercase()))
+        };
+        if event.start > now.timestamp() {
+            let time = time_format.filter(|_| !event.all_day);
+            let time = time.map(|format| words.time(format, &start));
+            return on(&day_name(start.date(), today, words), time);
+        }
+        if event.all_day {
+            let last = end.date().saturating_sub(1.day());
+            return if last <= today {
+                on(words.today, None)
+            } else {
+                until_day(last)
+            };
+        }
+        match time_format {
+            Some(format) if end.date() == today => until(&words.time(format, &end)),
+            None if end.date() == today => on(words.today, None),
+            _ => until_day(end.date()),
+        }
     }
-    match time_format {
-        Some(format) if end.date() == today => until(&words.time(format, &end)),
-        None if end.date() == today => words.today.into(),
-        _ => until_day(end.date()),
+
+    fn whole(self) -> String {
+        let parts: Vec<_> = self.day.into_iter().chain(self.rest).collect();
+        parts.join(" ")
     }
 }
 
@@ -220,19 +251,42 @@ impl Module for Events {
             let loaded = fetches().any(|f| f.value.is_some());
             return el().children(loaded.then(|| line(look.words.no_events.into()).opacity(0.6)));
         }
-        let events = events.into_iter().map(|(event, dot)| {
+        let row = |event: &Event, dot: Color, when: Option<String>| {
             let dot = || el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot);
             row()
                 .items_center()
                 .gap(h * 0.6)
                 .children(self.dots.then(dot))
                 .child(line(event.title.clone()).truncate().grow(1.0).min_w(0.0))
-                .child(line(when(event, &self.now, self.time_format, look.words)).opacity(0.6))
-        });
+                .children(when.map(|when| line(when).opacity(0.6)))
+        };
+        let mut lines = Vec::new();
+        let mut day = None;
+        for (event, dot) in events {
+            let when = When::new(event, &self.now, self.time_format, look.words);
+            if self.layout == Layout::List {
+                lines.push(row(event, dot, Some(when.whole())));
+                continue;
+            }
+            // An event that has started goes under today.
+            let start = event.start.max(self.now.timestamp());
+            let date = start.to_zoned_datetime(self.now.time_zone().clone()).date();
+            if day != Some(date) {
+                let name = day_name(date, self.now.date(), look.words);
+                let name = line(name).opacity(0.6);
+                lines.push(if day.is_some() {
+                    name.pt(h * 0.5)
+                } else {
+                    name
+                });
+                day = Some(date);
+            }
+            lines.push(row(event, dot, when.rest));
+        }
         col()
             .w(look.width.unwrap_or(h * 22.0))
             .gap(h * 0.55)
-            .children(events)
+            .children(lines)
     }
 }
 
@@ -248,7 +302,7 @@ mod tests {
         assert_eq!(try_build(one), None);
         assert_eq!(
             try_build(&format!(
-                "{one}events = 3\ndays = 9\nhours = 24\ndots = false\ntimes = false"
+                "{one}events = 3\ndays = 9\nhours = 24\ndots = false\ntimes = false\nlayout = 'days'"
             )),
             None
         );
@@ -260,6 +314,7 @@ mod tests {
             ("events = 0", "events"),
             ("days = 0", "days"),
             ("hours = 13", "13"),
+            ("layout = 'year'", "year"),
         ] {
             assert!(try_build(&format!("{one}{bad}")).unwrap().contains(says));
         }
@@ -276,7 +331,7 @@ mod tests {
                 end: at(end),
                 all_day,
             };
-            [Some("%-I:%M %p"), None].map(|format| when(&event, &now, format, &EN))
+            [Some("%-I:%M %p"), None].map(|format| When::new(&event, &now, format, &EN).whole())
         };
         assert_eq!(
             say("12-24T15:00", "12-24T16:00", false),
@@ -306,6 +361,31 @@ mod tests {
         assert_eq!(
             say("12-24T09:00", "12-25T10:00", false),
             ["Until tomorrow", "Until tomorrow"]
+        );
+    }
+
+    #[test]
+    fn a_heading_has_the_day_already() {
+        let now: ZonedDateTime = "2026-12-24T09:30:00[America/New_York]".parse().unwrap();
+        let rest = |start: &str, end: &str, all_day: bool| {
+            let at = |time: &str| format!("2026-{time}:00-05:00").parse().unwrap();
+            let event = Event {
+                title: String::new(),
+                start: at(start),
+                end: at(end),
+                all_day,
+            };
+            When::new(&event, &now, Some("%H:%M"), &EN).rest
+        };
+        let some = |rest: &str| Some(rest.to_owned());
+        assert_eq!(rest("12-24T15:00", "12-24T16:00", false), some("15:00"));
+        assert_eq!(rest("12-27T08:05", "12-27T09:00", false), some("08:05"));
+        assert_eq!(rest("12-24T00:00", "12-25T00:00", true), None);
+        assert_eq!(rest("12-25T00:00", "12-28T00:00", true), None);
+        assert_eq!(rest("12-23T00:00", "12-27T00:00", true), some("Until Sat"));
+        assert_eq!(
+            rest("12-24T09:00", "12-24T10:15", false),
+            some("Until 10:15")
         );
     }
 }

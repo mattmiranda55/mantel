@@ -276,7 +276,7 @@ how the features before them were done.
 - [x] 10.1 Sunrise, sunset and the moon, without the network
 
 **11. More calendar**
-- [ ] 11.1 Events under a heading for each day
+- [x] 11.1 Events under a heading for each day
 - [ ] 11.2 A month
 
 **12. Control it from the command line**

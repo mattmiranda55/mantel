@@ -283,6 +283,7 @@ days = 365                # how far ahead to look
 hours = 12                # or 24
 dots = true               # the colors that show which calendar an event is from
 times = true              # false only shows the day
+layout = "list"           # or "days", with a heading for each day
 calendars = [
   { link = "webcal://example.com/family.ics", color = "#ff6b6b" },
   { link = "https://example.com/work.ics" },
