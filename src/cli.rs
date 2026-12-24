@@ -1,6 +1,6 @@
 //! The commands.
 
-use crate::{config, dashboard, layouts, service};
+use crate::{config, dashboard, layouts, service, update};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,7 @@ Usage: mantel <command>
   logs [-f]       show its messages, and with -f keep showing new ones
   check           look for mistakes in the config
   config export   print the config without links, keys or locations
+  update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
 
   run             open the dashboard from this terminal
@@ -53,6 +54,7 @@ enum Command {
     Export {
         config: Option<PathBuf>,
     },
+    Update,
     Uninstall,
     Run {
         config: Option<PathBuf>,
@@ -84,6 +86,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["stop"] => (Command::Stop, [false; 3]),
         ["reload"] => (Command::Reload, [false; 3]),
         ["status"] => (Command::Status, [false; 3]),
+        ["update"] => (Command::Update, [false; 3]),
         ["uninstall"] => (Command::Uninstall, [false; 3]),
         ["logs"] => (Command::Logs { follow }, [false, false, true]),
         ["check"] => {
@@ -191,6 +194,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
             println!("{} has no mistakes.", path.display());
         }
         Command::Export { config } => print!("{}", config::export(&read(&or_default(config)?)?)?),
+        Command::Update => update::run(&home()?)?,
         Command::Uninstall => {
             service::uninstall(&home()?)?;
             println!(
@@ -249,6 +253,7 @@ mod tests {
             "nope",
             "config",
             "start now",
+            "update now",
             "init family desk",
             "check --config",
             "start --windowed",

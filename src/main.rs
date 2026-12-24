@@ -9,6 +9,7 @@ mod layouts;
 mod modules;
 mod service;
 mod stats;
+mod update;
 
 fn main() {
     if let Err(e) = cli::main(rune::extra_args()) {
