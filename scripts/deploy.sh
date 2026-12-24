@@ -3,6 +3,7 @@
 #   MANTEL_PI=<ssh host> scripts/deploy.sh
 # Set MANTEL_VIA=<ssh host> as well if the Pi is reached from another machine, by that machine's
 # own name and keys for it.
+# shellcheck disable=SC2029  # The commands are put together here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

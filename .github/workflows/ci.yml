@@ -34,3 +34,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: Check the scripts
+        run: |
+          command -v shellcheck || sudo apt-get install --yes shellcheck
+          shellcheck install.sh scripts/*.sh
+          scripts/test-install.sh

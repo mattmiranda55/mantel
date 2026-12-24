@@ -228,7 +228,7 @@ how the features before them were done.
 **1. Small fixes**
 - [x] 1.1 `config export` hides what it doesn't recognize
 - [x] 1.2 Log lines name the labelled section
-- [ ] 1.3 Betas only for those who ask, once there is a stable release
+- [x] 1.3 Betas only for those who ask, once there is a stable release
 
 **2. Pages**
 - [ ] 2.1 Hours of the day (`src/hours.rs`)

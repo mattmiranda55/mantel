@@ -26,8 +26,14 @@ The screen stays black for about four minutes the first time, while the Pi prepa
 `mantel start` runs it as a systemd user service, now and at every login. `mantel help` lists the other
 commands.
 
-`mantel update` installs the newest release, betas included, and restarts the dashboard if it is running.
-Your config stays as it is. For another version, run `MANTEL_VERSION=v0.1.0-beta.1 mantel update`. In
+`mantel update` installs the newest release and restarts the dashboard if it is running. Your config stays as
+it is. Until there is a stable release, that is the newest beta. After it, betas are only for those who ask:
+
+```sh
+MANTEL_BETA=1 mantel update
+```
+
+It never goes back to an older version, unless you name one: `MANTEL_VERSION=v0.1.0-beta.1 mantel update`. In
 v0.1.0-beta.1 itself there is no `update` yet, so run the install command again there.
 
 ## Example layouts

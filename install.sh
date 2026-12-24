@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs mantel, or updates it, in ~/.local/bin:
 #   curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/master/install.sh | bash
-# Set MANTEL_VERSION to a tag like v0.1.0 to get that release instead of the newest one.
+# Set MANTEL_BETA=1 to get betas as well, or MANTEL_VERSION to a tag like v0.1.0 to get that release.
 # `mantel update` runs the copy of this script that was built into it.
 set -euo pipefail
 
@@ -19,10 +19,21 @@ get() {
     curl -fsSL --connect-timeout 20 --speed-time 30 "$@"
 }
 
+# Puts versions in order, oldest first. A beta comes before the version that it is for.
+in_order() {
+    tr - '~' | sort -V | tr '~' -
+}
+
+# Prints the newest release as a tag. Betas count if MANTEL_BETA is 1 or there is nothing else.
 newest() {
-    # The "latest" release on GitHub leaves out betas, so this reads the list.
-    get "https://api.github.com/repos/$repo/releases?per_page=1" |
-        sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p'
+    get "https://api.github.com/repos/$repo/releases?per_page=30" |
+        { grep -o '"tag_name": *"[^"]*"\|"prerelease": *[a-z]*' || true; } |
+        awk -F '"' -v beta="${MANTEL_BETA:-}" '
+            /tag_name/ { tag = $4; next }
+            /false/ { stable = stable tag "\n" }
+            { all = all tag "\n" }
+            END { printf "%s", beta == 1 || stable == "" ? all : stable }' |
+        in_order | tail -n 1
 }
 
 # Prints the installed version as a tag, or nothing if there is none that runs.
@@ -48,6 +59,14 @@ main() {
             echo "mantel $version is already installed."
         else
             echo "mantel $version is already installed, and it is the newest version."
+        fi
+        return
+    fi
+    if [ -z "${MANTEL_VERSION:-}" ] && [ -n "$installed" ] &&
+        [ "$(printf '%s\n' "$installed" "$version" | in_order | tail -n 1)" = "$installed" ]; then
+        echo "mantel $installed is installed, which is newer than $version. Nothing changes."
+        if [[ $installed == *-* && ${MANTEL_BETA:-} != 1 ]]; then
+            echo "To look for a newer beta, run \`MANTEL_BETA=1 mantel update\`."
         fi
         return
     fi
