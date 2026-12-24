@@ -72,6 +72,11 @@ impl Forecast {
         self.hours.iter().find(|h| h.start <= now && now < h.end)
     }
 
+    /// The hours that haven't started yet.
+    pub fn next_hours(&self, now: Timestamp) -> impl Iterator<Item = &Period> {
+        self.hours.iter().filter(move |hour| hour.start > now)
+    }
+
     /// The date at the place.
     pub fn today(&self, now: Timestamp) -> Date {
         self.zone.to_datetime(now).date()

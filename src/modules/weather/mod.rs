@@ -7,13 +7,13 @@ mod weather_gov;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, twelve, white, yes,
 };
 use crate::words::{Words, fill};
 use forecast::{Day, Description, Forecast, Period, Units};
 use icons::Icons;
-use jiff::ZonedDateTime;
 use jiff::civil::Date;
+use jiff::{Timestamp, ZonedDateTime};
 use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -42,6 +42,12 @@ struct Settings {
     /// How many days to show, up to 6.
     #[serde(default = "three")]
     days: usize,
+    /// How many of the next hours to show, up to 12.
+    #[serde(default)]
+    hours: usize,
+    /// Writes those on a 12 or 24-hour clock.
+    #[serde(default = "twelve")]
+    clock: u8,
     /// Starts with today until its evening. If not, always with tomorrow.
     #[serde(default = "yes")]
     today: bool,
@@ -98,6 +104,8 @@ struct Weather {
     /// Whose data it is, for a source whose license asks to say so on screen.
     credit: Option<&'static str>,
     color: Color,
+    /// How to write an hour.
+    hour: &'static str,
     now: ZonedDateTime,
     /// When the forecast on screen has to move on to the next hour or day.
     changes_at: Option<i64>,
@@ -111,8 +119,16 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if s.days > 6 {
         return Err(format!("days is {}, but can't be more than 6", s.days));
     }
-    if !s.current && s.days == 0 {
-        return Err("there is nothing to show with current off and days at 0".into());
+    if s.hours > 12 {
+        return Err(format!("hours is {}, but can't be more than 12", s.hours));
+    }
+    let hour = match s.clock {
+        12 => "%-I %p",
+        24 => "%H:%M",
+        clock => return Err(format!("clock is {clock}, but can only be 12 or 24")),
+    };
+    if !s.current && s.days == 0 && s.hours == 0 {
+        return Err("there is nothing to show with current off and days and hours at 0".into());
     }
     let (get, credit): (Get, _) = match s.source {
         Source::WeatherGov => {
@@ -132,6 +148,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         fetch: None,
         icons: None,
         color: color(&s.color)?,
+        hour,
         settings: s,
         credit,
         now: ZonedDateTime::default(),
@@ -195,15 +212,21 @@ impl Module for Weather {
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
                 .children(current.map(|period| self.current(period, look)))
+                .children(self.hours(forecast, now, look))
                 .children(days.map(|day| self.day_line(&day, today, look)))
                 .children(credit);
         }
-        let forecast = row()
+        let hours = self.hours(forecast, now, look);
+        let line = row()
             .items_center()
             .gap(look.size * 0.35)
             .children(current.map(|period| self.current(period, look)))
             .children(days.map(|day| self.day(&day, today, look)));
-        col().gap(look.size * 0.04).child(forecast).children(credit)
+        col()
+            .gap(look.size * 0.04)
+            .child(line)
+            .children(hours)
+            .children(credit)
     }
 }
 
@@ -243,6 +266,36 @@ impl Weather {
             .gap(h * 0.12)
             .children(self.icon(period, h * 0.8, look))
             .child(words)
+    }
+
+    /// The next hours in a row, if there are any to show.
+    fn hours(&self, forecast: &Forecast, now: Timestamp, look: &Look) -> Option<El> {
+        let count = self.settings.hours;
+        if count == 0 {
+            return None;
+        }
+        let size = look.size * 0.19;
+        let (line, size) = if self.settings.layout == Layout::Stacked {
+            let width = look.width.unwrap_or(look.size * 4.0);
+            let line = row().justify_between();
+            (line, size.min(width / count as f32 * 0.3))
+        } else {
+            (row().gap(look.size * 0.25).pt(look.size * 0.08), size)
+        };
+        let small = |what: String| self.text(what, size, 500.0, look);
+        let hour = |period: &Period| {
+            let at = period.start.to_zoned_datetime(forecast.zone.clone());
+            col()
+                .items_center()
+                .child(small(look.words.time(self.hour, &at)).opacity(0.7))
+                .children(self.icon(period, size * 1.8, look))
+                .child(small(degrees(period.temperature)))
+                .children(
+                    self.rain(period)
+                        .map(|rain| small(rain).color(rain_color())),
+                )
+        };
+        Some(line.children(forecast.next_hours(now).take(count).map(hour)))
     }
 
     fn day_line(&self, day: &Day, today: Date, look: &Look) -> El {
@@ -330,7 +383,7 @@ mod tests {
         assert_eq!(try_build(here), None);
         let full = format!(
             "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'\n\
-             feels_like = false\nwords = false\nicons = false\nlows = false\nrain = true"
+             feels_like = false\nwords = false\nicons = false\nlows = false\nrain = true\nhours = 12\nclock = 24"
         );
         assert_eq!(try_build(&full), None);
         for source in ["weather.gov", "open-meteo"] {
@@ -345,6 +398,8 @@ mod tests {
         for (bad, says) in [
             ("days = 7", "more than 6"),
             ("days = 0\ncurrent = false", "nothing to show"),
+            ("hours = 13", "more than 12"),
+            ("clock = 6", "12 or 24"),
             ("units = 'kelvin'", "kelvin"),
             ("source = 'almanac'", "open-meteo"),
             ("color = 'blue'", "blue"),

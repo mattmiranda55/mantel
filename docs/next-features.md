@@ -268,7 +268,7 @@ how the features before them were done.
 
 **9. More weather**
 - [x] 9.1 Chance of rain
-- [ ] 9.2 The next hours
+- [x] 9.2 The next hours
 - [ ] 9.3 Weather warnings
 - [ ] 9.4 `air`: air quality
 

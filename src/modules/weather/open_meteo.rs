@@ -373,6 +373,33 @@ mod tests {
     }
 
     #[test]
+    fn the_next_hours_start_with_the_next_full_one() {
+        // India is five and a half hours ahead, so its hours start at half past in UTC.
+        let forecast = sample(
+            "Asia/Kolkata",
+            "2026-12-23T18:30:00Z",
+            &hours(&[(3, 7.0, 0)]),
+        );
+        let next = |now: &str| {
+            let hours = forecast.next_hours(at(now));
+            let show = |hour: &Period| {
+                let local = hour.start.to_zoned_datetime(forecast.zone.clone());
+                (local.strftime("%-I %p").to_string(), hour.temperature)
+            };
+            hours.map(show).take(2).collect::<Vec<_>>()
+        };
+        let shown = [("3 AM".into(), 7.0), ("4 AM".into(), 10.0)];
+        assert_eq!(next("2026-12-23T20:30:00Z"), shown);
+        assert_eq!(next("2026-12-23T21:29:59Z"), shown);
+        assert_eq!(next("2026-12-23T21:30:00Z")[0].0, "4 AM");
+        // Paris has no 2 AM on March 28, 2027.
+        let forecast = sample("Europe/Paris", "2027-03-27T23:00:00Z", &hours(&[]));
+        let next = forecast.next_hours(at("2027-03-27T23:59:00Z"));
+        let local = next.map(|hour| hour.start.to_zoned_datetime(forecast.zone.clone()).hour());
+        assert_eq!(local.take(3).collect::<Vec<_>>(), [1, 3, 4]);
+    }
+
+    #[test]
     fn a_day_has_its_highest_chance_of_rain() {
         let forecast = sample("Australia/Sydney", "2026-12-23T13:00:00Z", &hours(&[]));
         let halves = forecast.halves.iter().map(|half| half.rain);

@@ -186,12 +186,14 @@ source = "weather.gov"    # or "open-meteo", for places outside the United State
 units = "imperial"        # or "metric"
 current = true            # the weather now
 days = 3                  # 0 to 6
+hours = 0                 # how many of the next hours to show, up to 12
+clock = 12                # or 24, for those hours
 today = true              # false starts with tomorrow
 feels_like = true         # what it feels like, if that differs
 words = true              # "Partly cloudy"
 icons = true
 lows = true               # the low of each day's night
-rain = false              # each day's chance of rain or snow, from 10%
+rain = false              # the chance of rain or snow, from 10%
 layout = "row"            # or "stacked", with a line for each day
 ```
 
