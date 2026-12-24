@@ -176,6 +176,9 @@ cargo fmt && cargo clippy --all-targets --locked -- -D warnings && cargo test --
 cargo run -- run --windowed --config src/starter.toml  # try it on this machine
 # A debug build can draw to pictures instead:
 target/debug/mantel run --windowed --config FILE --realtime --fps 1 --frames 10 --size 1920x1080 --scale 1 --out DIR
+# With made-up weather, events, headlines and games, in a debug build only:
+scripts/fake-web.py 8099 &
+MANTEL_WEB=http://127.0.0.1:8099 target/debug/mantel run ...
 MANTEL_PI=<ssh host> scripts/deploy.sh  # build, install on the Pi, restart
 MANTEL_PI=<ssh host> MANTEL_VIA=<ssh host> scripts/deploy.sh  # when another machine reaches the Pi
 ```

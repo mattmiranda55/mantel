@@ -4,6 +4,10 @@ use rune::Waker;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 use ureq::Agent;
+#[cfg(debug_assertions)]
+use ureq::http::{Request, Uri};
+#[cfg(debug_assertions)]
+use ureq::{SendBody, middleware::MiddlewareNext};
 
 const RETRY: Duration = Duration::from_secs(60);
 
@@ -85,11 +89,30 @@ pub fn host(link: &str) -> &str {
 }
 
 pub fn agent() -> Agent {
-    Agent::config_builder()
+    let config = Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(300)))
-        .build()
-        .into()
+        .timeout_global(Some(Duration::from_secs(300)));
+    #[cfg(debug_assertions)]
+    let config = match std::env::var("MANTEL_WEB") {
+        Ok(server) => config.middleware(
+            move |mut request: Request<SendBody>, next: MiddlewareNext| {
+                *request.uri_mut() = made_up(&server, request.uri());
+                next.handle(request)
+            },
+        ),
+        Err(_) => config,
+    };
+    config.build().into()
+}
+
+/// Points a link at a server with made-up data, such as `scripts/fake-web.py`.
+#[cfg(debug_assertions)]
+fn made_up(server: &str, link: &Uri) -> Uri {
+    let host = link.authority().map_or("", |host| host.as_str());
+    let path = link.path_and_query().map_or("/", |path| path.as_str());
+    let link = format!("{server}/{host}{path}");
+    link.parse()
+        .unwrap_or_else(|e| crate::fail(&format!("MANTEL_WEB: {link}: {e}")))
 }
 
 #[cfg(test)]
@@ -101,6 +124,14 @@ mod tests {
     fn hosts_leave_out_anything_private() {
         assert_eq!(host("https://me:pass@x.test/rss?key=1"), "x.test");
         assert_eq!(host("https://x.test?key=1"), "x.test");
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn links_can_lead_to_made_up_data() {
+        let link = "https://x.test:81/a/b?c=1".parse().unwrap();
+        let made_up = made_up("http://127.0.0.1:8099", &link);
+        assert_eq!(made_up, "http://127.0.0.1:8099/x.test:81/a/b?c=1");
     }
 
     #[test]

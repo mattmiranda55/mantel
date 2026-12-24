@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Answers for every service that mantel reads, with made-up data, for pictures and tests.
+
+    scripts/fake-web.py 8099 &
+    MANTEL_WEB=http://127.0.0.1:8099 cargo run -- run --windowed --config FILE
+
+Only a debug build reads MANTEL_WEB. It then asks this server for every link, at a path that starts
+with the link's host. GET /mode/errors, /mode/broken or /mode/ok changes what it answers.
+"""
+
+import json
+import math
+import sys
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+
+HOUR = 3600
+mode = "ok"
+
+
+def zone(query):
+    """Paris for a place in the east, or else New York."""
+    east = float(query.get("longitude", ["-77"])[0]) > 0
+    return ZoneInfo("Europe/Paris" if east else "America/New_York")
+
+
+def iso(at):
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def temperature(at):
+    """In Fahrenheit: coldest at 5 in the morning, warmest at 5 in the afternoon."""
+    day = at.timetuple().tm_yday
+    return 40 + 9 * math.sin(day * 2.1) - 8 * math.cos((at.hour - 5) * math.pi / 12)
+
+
+# One for each day: Open-Meteo's code, weather.gov's icon and words, and the chance of rain.
+SKIES = [
+    (2, "sct", "Partly Sunny", 5),
+    (61, "rain,60", "Chance Light Rain", 60),
+    (3, "bkn", "Mostly Cloudy", 20),
+    (73, "snow,80", "Snow Likely", 80),
+    (0, "skc", "Sunny", 0),
+    (95, "tsra,40", "Chance Showers And Thunderstorms", 40),
+    (45, "fog", "Patchy Fog", None),
+]
+
+
+def sky(at, today):
+    return SKIES[(at.date() - today).days % len(SKIES)]
+
+
+def open_meteo(query):
+    place = zone(query)
+    metric = query.get("temperature_unit", [""])[0] == "celsius"
+    now = datetime.now(place)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def moment(at):
+        t = temperature(at)
+        convert = (lambda f: (f - 32) / 1.8) if metric else (lambda f: f)
+        code, _, _, rain = sky(at, now.date())
+        return {
+            "time": int(at.timestamp()),
+            "temperature_2m": round(convert(t), 1),
+            "apparent_temperature": round(convert(t - 5), 1),
+            "weather_code": code,
+            "is_day": int(7 <= at.hour < 17),
+            "precipitation_probability": max(0, (rain or 0) - abs(at.hour - 14) * 5),
+        }
+
+    count = int(query.get("forecast_days", ["7"])[0]) * 24
+    hours = [
+        moment(datetime.fromtimestamp(start.timestamp() + i * HOUR, place))
+        for i in range(count)
+    ]
+    return {
+        "timezone": str(place),
+        "current": moment(now) | {"interval": 900},
+        "hourly": {key: [hour[key] for hour in hours] for key in hours[0]},
+    }
+
+
+def air_quality(query):
+    now = int(datetime.now().timestamp())
+    return {
+        "timezone": "GMT",
+        "current": {"time": now, "interval": HOUR, "us_aqi": 53, "european_aqi": 34},
+    }
+
+
+def weather_gov(path, query):
+    if path.startswith("/points/"):
+        link = "https://api.weather.gov/gridpoints/XXX/1,1/forecast"
+        return {
+            "properties": {
+                "forecast": link,
+                "forecastHourly": link + "/hourly",
+                "timeZone": "America/New_York",
+            }
+        }
+    place = ZoneInfo("America/New_York")
+    now = datetime.now(place)
+    if path.startswith("/alerts"):
+        return {"features": [alert(*each) for each in alerts(now)]}
+    start = now.replace(minute=0, second=0, microsecond=0)
+    if path.endswith("/hourly"):
+        spans = [
+            (start + timedelta(hours=i), start + timedelta(hours=i + 1))
+            for i in range(156)
+        ]
+    else:
+        turn = start.replace(hour=18 if 6 <= now.hour < 18 else 6)
+        if turn <= now:
+            turn += timedelta(days=1)
+        spans = [(start, turn)]
+        for i in range(13):
+            spans.append(
+                (turn + timedelta(hours=12 * i), turn + timedelta(hours=12 * (i + 1)))
+            )
+    metric = query.get("units", ["us"])[0] == "si"
+
+    def period(span):
+        start, end = span
+        day = 6 <= start.hour < 18
+        high = temperature(start.replace(hour=17)) if day else temperature(end)
+        t = temperature(start) if path.endswith("/hourly") else high
+        _, icon, words, rain = sky(start, now.date())
+        side = "day" if day else "night"
+        return {
+            "startTime": start.isoformat(),
+            "endTime": end.isoformat(),
+            "isDaytime": day,
+            "temperature": round((t - 32) / 1.8 if metric else t),
+            "temperatureUnit": "C" if metric else "F",
+            "relativeHumidity": {"value": 60},
+            "probabilityOfPrecipitation": {"value": rain},
+            "windSpeed": "5 to 10 mph",
+            "icon": f"https://api.weather.gov/icons/land/{side}/{icon}?size=medium",
+            "shortForecast": words,
+        }
+
+    return {"properties": {"periods": [period(span) for span in spans]}}
+
+
+def alerts(now):
+    return [
+        ("Wind Advisory", "Moderate", now, None, now + timedelta(hours=7)),
+        (
+            "Winter Storm Warning",
+            "Severe",
+            now + timedelta(hours=3),
+            now + timedelta(hours=30),
+            now + timedelta(hours=12),
+        ),
+        ("Special Weather Statement", "Minor", now, None, now + timedelta(hours=2)),
+    ]
+
+
+def alert(event, severity, onset, ends, expires):
+    return {
+        "properties": {
+            "event": event,
+            "severity": severity,
+            "status": "Actual",
+            "onset": onset.isoformat(),
+            "ends": ends and ends.isoformat(),
+            "expires": expires.isoformat(),
+        }
+    }
+
+
+TEAMS = ["Owls", "Foxes", "Herons", "Badgers", "Otters", "Ravens Hill", "Lynxes", "Moles"]
+
+
+def games(path):
+    """Each team has one game: one that is on, one that is over, and one to come."""
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    leagues = [
+        ("football/", timedelta(hours=-3), "post", "Final", (24, 17)),
+        ("basketball/", timedelta(hours=-1), "in", "4:12 - 3rd", (71, 68)),
+        ("", timedelta(hours=26), "pre", "", (0, 0)),
+    ]
+    index = next(i for i, league in enumerate(leagues) if league[0] in path)
+    _, since, state, detail, scores = leagues[index]
+    sides = []
+    for side in (0, 1):
+        sides.append(
+            {
+                "id": str(index * 2 + side),
+                "homeAway": ["away", "home"][side],
+                "score": str(scores[side]),
+                "winner": state == "post" and scores[side] == max(scores),
+                "team": {"displayName": TEAMS[index * 2 + side], "logos": []},
+            }
+        )
+    status = {"state": state, "completed": state == "post", "shortDetail": detail}
+    event = {
+        "id": str(index),
+        "date": iso(now + since),
+        "timeValid": True,
+        "competitions": [{"status": {"type": status}, "competitors": sides}],
+    }
+    return {"events": [event]}
+
+
+HEADLINES = [
+    "City library lends out garden tools, and the waiting list is already long",
+    "Night train to the coast returns after eleven years",
+    "Volunteers count 312 species in a single park",
+    "A small bakery wins the bread prize for the third time",
+    "New bridge opens to cyclists first, and to everybody else in the spring",
+]
+
+
+def feed():
+    now = datetime.now(timezone.utc)
+    items = "".join(
+        f"<item><title>{title}</title><pubDate>"
+        f"{(now - timedelta(minutes=17 * i + 4)).strftime('%a, %d %b %Y %H:%M:%S +0000')}"
+        "</pubDate></item>"
+        for i, title in enumerate(HEADLINES)
+    )
+    return f"<rss version='2.0'><channel><title>The Daily Example</title>{items}</channel></rss>"
+
+
+# Days from today, hours, length in hours, and what it is. Without an hour it lasts all day.
+EVENTS = [
+    (0, 17, 1, "Piano lesson"),
+    (0, 19, 2, "Dinner with the neighbors"),
+    (1, None, 1, "Recycling"),
+    (1, 9, 1, "Dentist"),
+    (2, 18, 2, "Book club"),
+    (3, None, 3, "Trip to the lake"),
+    (6, 16, 1, "Parents' evening"),
+    (9, None, 1, "Library books are due"),
+    (13, 8, 1, "Car inspection"),
+    (-4, None, 2, "Visitors"),
+    (-9, 12, 1, "Lunch"),
+    (17, 20, 3, "Concert"),
+]
+
+
+def calendar(path):
+    today = datetime.now().replace(minute=0, second=0, microsecond=0)
+    parts = []
+    # Two calendars share the events.
+    for index, (days, hour, length, title) in enumerate(EVENTS):
+        if "work" in path and index % 2 == 0 or "family" in path and index % 2 == 1:
+            continue
+        day = today + timedelta(days=days)
+        if hour is None:
+            start = f"DTSTART;VALUE=DATE:{day:%Y%m%d}"
+            end = f"DTEND;VALUE=DATE:{day + timedelta(days=length):%Y%m%d}"
+        else:
+            start = f"DTSTART:{day.replace(hour=hour):%Y%m%dT%H%M%S}"
+            end = f"DTEND:{day.replace(hour=hour) + timedelta(hours=length):%Y%m%dT%H%M%S}"
+        parts.append(
+            f"BEGIN:VEVENT\r\nUID:{index}\r\nSUMMARY:{title}\r\n{start}\r\n{end}\r\nEND:VEVENT"
+        )
+    return "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", *parts, "END:VCALENDAR", ""])
+
+
+THINGS = {
+    "sensor.living_room_temperature": ("21.44", "Living room", "°C", "temperature"),
+    "sensor.humidity": ("48", "Humidity", "%", "humidity"),
+    "binary_sensor.front_door": ("off", "Front door", None, "door"),
+    "binary_sensor.hall_motion": ("on", "Hall", None, "motion"),
+    "light.kitchen": ("on", "Kitchen light", None, None),
+    "lock.back_door": ("locked", "Back door", None, None),
+    "person.alex": ("not_home", "Alex", None, None),
+    "sensor.garden": ("unavailable", "Garden", "°C", "temperature"),
+}
+
+
+def home_assistant(entity):
+    if entity not in THINGS:
+        return None
+    state, name, unit, kind = THINGS[entity]
+    about = {
+        "friendly_name": name,
+        "unit_of_measurement": unit,
+        "device_class": kind,
+    }
+    about = {key: value for key, value in about.items() if value}
+    return {"entity_id": entity, "state": state, "attributes": about}
+
+
+def answer(host, path, query):
+    if host == "api.open-meteo.com":
+        return open_meteo(query)
+    if host == "air-quality-api.open-meteo.com":
+        return air_quality(query)
+    if host == "api.weather.gov":
+        return weather_gov(path, query)
+    if host == "site.api.espn.com":
+        return games(path)
+    if "/api/states/" in path:
+        return home_assistant(path.rsplit("/", 1)[1])
+    if path.endswith(".ics"):
+        return calendar(path)
+    if "rss" in path or "feed" in path:
+        return feed()
+    return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        global mode
+        link = urlsplit(self.path)
+        host, _, path = link.path.lstrip("/").partition("/")
+        if host == "mode":
+            mode = path
+            return self.reply(200, mode)
+        if mode == "errors":
+            return self.reply(500, "broken on purpose")
+        found = answer(host.split(":")[0], "/" + path, parse_qs(link.query))
+        if found is None:
+            return self.reply(404, "there is nothing here")
+        text = found if isinstance(found, str) else json.dumps(found)
+        # Cut in the middle, as when a connection drops.
+        self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
+
+    def reply(self, status, text):
+        body = text.encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
