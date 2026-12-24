@@ -1,9 +1,9 @@
 //! Fetches things on a thread of its own, so that a slow network never holds up the screen.
 
-use super::OFFSET_MS;
+use super::{OFFSET_MS, Update, Wake, calm};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use jiff::Timestamp;
+use jiff::{Timestamp, ZonedDateTime};
 use percent_encoding::percent_decode_str;
 use rune::Waker;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -16,6 +16,9 @@ use ureq::middleware::MiddlewareNext;
 
 /// How long to wait after a failure, unless it runs more often.
 const RETRY: Duration = Duration::from_secs(60);
+
+/// How many times `every` it can fail before what there is counts as old.
+const OLD_AFTER: i64 = 5;
 
 /// How long to keep something back, because the clock is about to flip and drawing would slow it.
 fn hold(now_ms: i64) -> Duration {
@@ -106,6 +109,21 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
             failing_since: None,
             news,
             again,
+        }
+    }
+
+    /// What a module does at each poll if it only shows this. `old` is whether that is too old to trust, which it is
+    /// once fetching it has failed for five times `every`.
+    pub fn update(&mut self, old: &mut bool, every_ms: i64, now: &ZonedDateTime) -> Update {
+        let heard = self.listen();
+        let old_at = self
+            .failing_since
+            .map(|since| calm(since.as_millisecond() + OLD_AFTER * every_ms));
+        let is_old = old_at.is_some_and(|at| at <= now.timestamp().as_millisecond());
+        let aged = std::mem::replace(old, is_old) != is_old;
+        Update {
+            changed: heard || aged,
+            wake: old_at.filter(|_| !is_old).map_or(Wake::Never, Wake::At),
         }
     }
 

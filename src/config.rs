@@ -1131,7 +1131,7 @@ mod tests {
         let on = format!("[modules]\nenabled = ['{kind}']\n[{kind}]\n{PLACE}");
         let mut names = known(&format!("{on}'?' = 1"));
         names.retain(|name| !PLACE_KEYS.contains(&name.as_str()));
-        for list in ["calendars", "entities"] {
+        for list in ["calendars", "entities", "routes"] {
             if names.iter().any(|name| name == list) {
                 names.extend(known(&format!("{on}{list} = [{{ '?' = 1 }}]")));
             }

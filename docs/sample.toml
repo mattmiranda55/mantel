@@ -24,7 +24,8 @@ to = "23:59"
 [pages.news]
 enabled = ["calendar", "calendar.month", "sports", "news"]
 
-# home-assistant, now-playing, assistant and images.bucket are in no list, because they need a link or a key of your own.
+# stocks, traffic, home-assistant, now-playing, assistant and images.bucket are in no list, because they need a key of
+# your own.
 [pages.home]
 enabled = ["images", "todo", "text", "text.chores", "qr", "qr.menu", "system", "script.uptime"]
 
@@ -235,6 +236,40 @@ calendars = [
 layout = "month"
 week_starts = "sunday"    # or "monday"
 heading = true            # the month's name
+
+# Prices of stocks and funds in the United States. It needs a key of finnhub.io, which is free for personal use.
+[stocks]
+x = "97%"
+y = "34%"
+size = "2.4%"
+anchor = "top-right"
+width = "28%"
+card = true
+title = "STOCKS"
+key = "..."
+symbols = ["AAPL", "BRK.B", "SPY"]
+every = "15m"
+change = true             # since the last close
+color = "#ffffff"
+
+# How long a drive takes now. It needs a key of tomtom.com, which is free.
+[traffic]
+x = "97%"
+y = "56%"
+size = "2.4%"
+anchor = "top-right"
+width = "28%"
+card = true
+title = "TRAFFIC"
+when = { from = "06:30", to = "18:00" }
+key = "..."
+routes = [
+  { name = "Work", from = [38.8895, -77.0353], to = [39.2904, -76.6122] },
+  { name = "Airport", from = [38.8895, -77.0353], to = [38.8512, -77.0402], through = [[38.8700, -77.0500]] },
+]
+every = "10m"
+delay = true              # how much of it is because of traffic
+color = "#ffffff"
 
 [sports]
 x = "97%"

@@ -20,10 +20,12 @@ pub mod qr;
 pub mod radar;
 pub mod script;
 pub mod sports;
+pub mod stocks;
 pub mod sun;
 pub mod system;
 pub mod text;
 pub mod todo;
+pub mod traffic;
 pub mod updates;
 pub mod weather;
 
@@ -57,6 +59,8 @@ pub const KINDS: &[Kind] = &[
     todo::KIND,
     air::KIND,
     radar::KIND,
+    traffic::KIND,
+    stocks::KIND,
     sun::KIND,
     text::KIND,
     qr::KIND,
@@ -199,6 +203,15 @@ enum Units {
     #[default]
     Imperial,
     Metric,
+}
+
+/// Checks a key that goes to a service. The message leaves it out.
+fn key(key: &str, from: &str) -> Result<String, String> {
+    let key = key.trim();
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(format!("key has to be the one that {from} gave you"));
+    }
+    Ok(key.to_owned())
 }
 
 fn color(hex: &str) -> Result<Color, String> {

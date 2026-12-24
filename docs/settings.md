@@ -19,8 +19,8 @@ This is the sample, page by page, with made-up data:
 
 | | |
 |---|---|
-| ![Clocks, the date, the sun and a countdown](images/sample-time.png) | ![The weather with a warning, and the air quality](images/sample-weather.png) |
-| ![Events as a list and as a month, games and a headline](images/sample-news.png) | ![A picture behind lists, texts, QR codes and the Pi's memory](images/sample-home.png) |
+| ![Clocks, the date, the sun and a countdown](images/sample-time.png) | ![The weather with a warning, a rain radar and the air quality](images/sample-weather.png) |
+| ![Events as a list and as a month, games, prices, traffic and a headline](images/sample-news.png) | ![A picture behind lists, texts, QR codes and the Pi's memory](images/sample-home.png) |
 
 ## modules
 
@@ -511,6 +511,71 @@ file = "~/todo.md"
 - In Markdown, `- [ ] Milk` is an item and `- [x] Milk` is done. Everything else in the file is left out.
 - In a [todo.txt](https://github.com/todotxt/todo.txt) file, whose name ends in `.txt`, every line is an item. Priorities
   like `(A)` come first.
+
+## stocks
+
+The prices of stocks and funds that trade in the United States, from [Finnhub](https://finnhub.io/). `size` is the height of
+the letters.
+
+```toml
+[stocks]
+x = "97%"
+y = "50%"
+size = "2.4%"
+anchor = "right"
+width = "28%"
+key = "..."
+symbols = ["AAPL", "BRK.B", "SPY"]
+```
+
+| Setting | Default | |
+|---|---|---|
+| `key` | | From your account at Finnhub. |
+| `symbols` | | What to show, by the symbols of the exchange. |
+| `every` | `"15m"` | How often to look, `"1m"` or more. |
+| `change` | `true` | How much the price changed since the last close, in percent. |
+| `color` | `"#ffffff"` | |
+
+Finnhub's plans are [for personal use](https://finnhub.io/terms-of-service), so not for a business or a public place, and not
+for people who work with securities. Each symbol is a request every time. One that your plan doesn't have shows a dash.
+
+The prices fade if there are no new ones for five times `every`. They can be late or wrong, so don't trade by them.
+
+## traffic
+
+How long a drive takes now, from [TomTom](https://developer.tomtom.com/). `size` is the height of the letters.
+
+```toml
+[traffic]
+x = "97%"
+y = "70%"
+size = "2.4%"
+anchor = "right"
+width = "28%"
+key = "..."
+routes = [{ name = "Work", from = [38.8895, -77.0353], to = [39.2904, -76.6122] }]
+```
+
+| Setting | Default | |
+|---|---|---|
+| `key` | | From your account at TomTom. |
+| `routes` | | The drives to show, with the settings below. |
+| `every` | `"10m"` | How often to look, `"1m"` or more. |
+| `delay` | `true` | Shows how much of the time is because of traffic, if it is a minute and a tenth of the drive or more. |
+| `color` | `"#ffffff"` | |
+
+Each entry of `routes` has:
+
+| Setting | Default | |
+|---|---|---|
+| `name` | | What to call it. |
+| `from`, `to` | | The latitude and longitude of both ends. |
+| `through` | `[]` | Places on the way, if TomTom would take another road: `[[39.1, -76.8]]`. |
+
+The free plan has [20,000 requests a month](https://docs.tomtom.com/pricing). Every route is one each time, so a route takes
+about 4,500 a month with the default `every`. TomTom answers no more until the next month once they are used up. Its terms ask for
+the copyright notice under the times. The times fade if there are no new ones for five times
+`every`. `when` takes the module off the screen, but it goes on asking.
 
 ## home-assistant
 

@@ -3,9 +3,10 @@
 A customizable always-on dashboard for the Raspberry Pi and other Linux machines, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is in beta. The modules are three clocks, the date, weather, a rain radar, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, what is playing, Claude or ChatGPT, QR codes,
-your own text, the Pi's own temperature and memory, and the output of your own scripts.
+It is in beta. The modules are three clocks, the date, weather, a rain radar, news headlines, calendars, sports scores,
+pictures, air quality, the sun and moon, countdowns, to-do lists, stock prices, traffic, Home Assistant, what is
+playing, Claude or ChatGPT, QR codes, your own text, the Pi's own temperature and memory, and the output of your own
+scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -336,6 +337,23 @@ such as Syncthing, Nextcloud or Obsidian. The screen follows within a few second
 ```toml
 [todo]
 file = "~/todo.md"        # with lines like "- [ ] Milk"
+```
+
+**Stocks.** Prices of stocks and funds in the United States, with a free key of [Finnhub](https://finnhub.io/). It is
+[for personal use](https://finnhub.io/terms-of-service) only.
+
+```toml
+[stocks]
+key = "..."
+symbols = ["AAPL", "BRK.B", "SPY"]
+```
+
+**Traffic.** How long the drive to work takes now, with a free key of [TomTom](https://developer.tomtom.com/).
+
+```toml
+[traffic]
+key = "..."
+routes = [{ name = "Work", from = [38.8895, -77.0353], to = [39.2904, -76.6122] }]
 ```
 
 **Home Assistant.** The state of the things you list. A tap can switch the ones with `tap = true`.

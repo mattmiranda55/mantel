@@ -1,13 +1,10 @@
 //! Keeps something from Home Assistant up to date, and switches it when it is tapped.
 
 use crate::modules::fetch::Fetch;
-use crate::modules::{Poll, Update, Wake, calm};
+use crate::modules::{Poll, Update};
 use jiff::{SignedDuration, Timestamp};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
-
-/// What is shown is old once fetching it has failed for this many times `every`.
-const OLD_AFTER: i64 = 5;
 
 /// When to look again after a tap, because some things say a moment later that they are on.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -58,16 +55,7 @@ impl<S: Source> Remote<S> {
                 look(&mut source, &taps, &name, show)
             })
         });
-        let mut changed = fetch.listen();
-        let old_at = fetch
-            .failing_since
-            .map(|since| calm(since.as_millisecond() + OLD_AFTER * self.every_ms));
-        let old = old_at.is_some_and(|at| at <= cx.now.timestamp().as_millisecond());
-        changed |= std::mem::replace(&mut self.old, old) != old;
-        Update {
-            changed,
-            wake: old_at.filter(|_| !old).map_or(Wake::Never, Wake::At),
-        }
+        fetch.update(&mut self.old, self.every_ms, cx.now)
     }
 
     pub fn seen(&self) -> Option<&S::Seen> {

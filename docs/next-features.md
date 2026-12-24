@@ -213,7 +213,7 @@ The choices that shape the work. The owner may have changed some of these, so go
 | 4 | What does the night setting do? | Turns the monitor off, or dims it |
 | 5 | Which smart home system? | Home Assistant, over its REST API. It only switches things with `tap = true` |
 | 6 | Where does the to-do list come from? | A text file on the Pi. No accounts |
-| 7 | Spotify, stocks, traffic? | Open. Claude left them out of this plan because they need accounts or keys. The owner never ruled them out |
+| 7 | Spotify, stocks, traffic? | Yes. Spotify through Home Assistant, the others with a free key of the user's own |
 | 8 | Which languages first? | English, German, Spanish, French, Italian, Dutch, Portuguese |
 | 9 | Do betas go to everyone? | Until the first stable release, yes. After it, only to those who ask |
 | 10 | How do other programs control mantel? | Commands such as `mantel page next`, over a socket that only the same user can open. No web server |
@@ -1027,7 +1027,6 @@ What MagicMirror's own modules can do and mantel can't, and what its users add m
 - **Photos over 8192 px on a side, and HEIC.** Rune can do both (`file_resized_with_limits`, and the `heif` feature), but
   the Pi has under 4 GB of memory and a slow processor. Measure first.
 - **Fades between pages.** The whole screen changing every frame runs at 40 fps on the Pi.
-- **Spotify, stocks and traffic modules.** Not ruled out. See decision 7.
 - **A website, a `.deb`, an apt repo.** Not planned.
 - **Bumping Rune.** Only with a flip measured before and after.
 
@@ -1057,6 +1056,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | `assistant` with `voice` | whisper.cpp as `voice_command` with a `flip-clock` on the page | flip at 60 fps meanwhile |
 | `home-assistant`, `now-playing` | Tap a real light, a scene and a player | switch within a second, and show the new state soon after |
 | `radar` with `loop = true` | On a page with a `flip-clock`, for a few hours | flip at 60 fps, and leave the CPU and memory about where they were |
+| `stocks`, `traffic` | With real keys for a day | keep within the free requests, and be about right |
 | Touch | On a touchscreen: swipe both ways, tap `news`, and tap a screen that `mantel screen off` turned off | turn the page, go to the next headline, and turn the screen on for a minute |
 | `assistant` | `mantel ask "How far away is the moon?"` with a real key, for each service, with and without `web = true` | answer within half a minute, with its websites if it searched |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |

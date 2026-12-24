@@ -402,7 +402,32 @@ def assistant(body, claude):
     return {"status": "completed", "output": [{"type": "message", "content": [part]}]}
 
 
+PRICES = {"AAPL": (273.81, 0.5321), "BRK.B": (498.2, -0.2137), "SPY": (690.38, 1.0744)}
+
+
+def stocks(symbol):
+    """A price as Finnhub sends it, which is zero for a symbol that it doesn't know."""
+    price, change = PRICES.get(symbol, (0, None))
+    return {"c": price, "dp": change}
+
+
+def traffic(path):
+    """A drive that takes longer if it is further, with traffic on the long ones."""
+    places = path.split("/")[4].split(":")
+    (ax, ay), (bx, by) = [map(float, places[i].split(",")) for i in (0, -1)]
+    time = int(math.hypot(ax - bx, ay - by) * 5000 + 420)
+    late = 540 if time > 1800 else 0
+    summary = {"travelTimeInSeconds": time + late, "trafficDelayInSeconds": late}
+    return {"routes": [{"summary": summary}]}
+
+
 def answer(host, path, query):
+    if host == "finnhub.io":
+        return stocks(query["symbol"][0])
+    if host == "api.tomtom.com" and "copyrights" in path:
+        return {"copyrightsCaption": "©TomTom"}
+    if host == "api.tomtom.com":
+        return traffic(path)
     if host == "api.open-meteo.com":
         return open_meteo(query)
     if host == "air-quality-api.open-meteo.com":

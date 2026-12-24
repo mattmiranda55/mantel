@@ -6,7 +6,7 @@ the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
 far are `clock`, `flip-clock`, `analog-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
-`countdown`, `todo`, `home-assistant`, `now-playing`, `radar`, `air`, `sun`, `text`, `qr`, `system`, `updates`, `assistant` and `script`.
+`countdown`, `todo`, `stocks`, `traffic`, `home-assistant`, `now-playing`, `radar`, `air`, `sun`, `text`, `qr`, `system`, `updates`, `assistant` and `script`.
 
 ## Why it exists
 
@@ -137,6 +137,9 @@ location in them. Mask those before printing anything from there.
 - `assistant/ear.rs` records with `arecord`, because reading the sound card from Rust needs a C library to build. `judge`
   decides from the loudness alone when a question is over. Only record between a tap and the end of the question, with
   "Listening" on the screen. `hide` ends it. A module that is in use returns true for `is_busy`, so that its page stays.
+- TomTom only takes its key in the link, so `traffic` never logs one. Its terms ask for the notice that its Copyright API sends.
+  It gives away 20,000 requests a month, so think of that before adding one.
+- `stocks` uses Finnhub, because its terms allow personal use. Twelve Data's free plan must not be shown on a screen.
 - `radar` draws its map from `world.bin`, which `scripts/world.py` makes from Natural Earth (public domain). `radar/frames.rs`
   is what both sources give: pictures with their time and their place on the flat map of the web. RainViewer is free for
   personal and educational use, and its name has to be on the screen.
