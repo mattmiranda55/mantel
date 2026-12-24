@@ -24,7 +24,7 @@ to = "23:59"
 [pages.news]
 enabled = ["calendar", "calendar.month", "sports", "news"]
 
-# home-assistant, assistant and images.bucket are in no list, because they need a link or a key of your own.
+# home-assistant, now-playing, assistant and images.bucket are in no list, because they need a link or a key of your own.
 [pages.home]
 enabled = ["images", "todo", "text", "text.chores", "qr", "qr.menu", "system", "script.uptime"]
 
@@ -342,9 +342,27 @@ link = "http://homeassistant.local:8123"
 token = "..."             # a long-lived access token
 entities = [
   { id = "sensor.living_room_temperature", name = "Living room" },
-  { id = "light.kitchen" },
+  { id = "light.kitchen", tap = true },  # a tap turns it on or off
 ]
 every = "30s"
+color = "#ffffff"
+
+# What a player of Home Assistant plays. The card goes when nothing plays.
+[now-playing]
+x = "50%"
+y = "4%"
+size = "10%"              # the height of the cover
+anchor = "top"
+width = "32%"
+card = true
+link = "http://homeassistant.local:8123"
+token = "..."
+players = ["media_player.living_room", "media_player.spotify"]  # the first that plays something
+every = "10s"
+cover = true
+artist = true
+album = true
+tap = true                # a tap pauses it and goes on
 color = "#ffffff"
 
 # What Claude or ChatGPT says to a prompt, and to `mantel ask "How far away is the moon?"`

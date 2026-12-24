@@ -15,6 +15,7 @@ pub mod flip_clock;
 pub mod home_assistant;
 pub mod images;
 pub mod news;
+pub mod now_playing;
 pub mod qr;
 pub mod script;
 pub mod sports;
@@ -50,6 +51,7 @@ pub const KINDS: &[Kind] = &[
     images::KIND,
     script::KIND,
     home_assistant::KIND,
+    now_playing::KIND,
     countdown::KIND,
     todo::KIND,
     air::KIND,
@@ -89,8 +91,9 @@ pub trait Module {
         false
     }
 
-    /// Called when a finger taps the module. Returns whether that did anything.
-    fn tap(&mut self) -> bool {
+    /// Called when a finger taps the module, or one of the parts it marked with `Look::part`. Returns whether that
+    /// did anything.
+    fn tap(&mut self, _part: Option<usize>) -> bool {
         false
     }
 
@@ -120,6 +123,18 @@ pub struct Look<'a> {
     pub screen_w: f32,
     /// In the language of the screen.
     pub words: &'static Words,
+    /// Marks a part, if the screen can be touched. It gets the name of the module.
+    pub mark: Option<fn(El, &str, usize) -> El>,
+}
+
+impl Look<'_> {
+    /// Makes a tap on `el` reach `Module::tap` with this number.
+    fn part(&self, el: El, part: usize) -> El {
+        match self.mark {
+            Some(mark) => mark(el, self.name, part),
+            None => el,
+        }
+    }
 }
 
 pub struct Poll<'a> {

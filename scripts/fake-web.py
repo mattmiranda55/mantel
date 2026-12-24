@@ -313,7 +313,23 @@ THINGS = {
     "lock.back_door": ("locked", "Back door", None, None),
     "person.alex": ("not_home", "Alex", None, None),
     "sensor.garden": ("unavailable", "Garden", "°C", "temperature"),
+    "switch.fan": ("off", "Fan", None, None),
+    "media_player.living_room": ("playing", "Living room", None, None),
+    "media_player.kitchen": ("off", "Kitchen", None, None),
 }
+SONG = {
+    "media_title": "A Song That Nobody Wrote",
+    "media_artist": "The Examples",
+    "media_album_name": "Made Up",
+    "entity_picture": "/api/media_player_proxy/cover?token=1",
+}
+OTHERS = {"on": "off", "off": "on", "playing": "paused", "paused": "playing"}
+
+
+def switch(entity):
+    """Turns it on or off, as a tap does."""
+    state, *about = THINGS[entity]
+    THINGS[entity] = (OTHERS[state], *about)
 
 
 def home_assistant(entity):
@@ -326,6 +342,8 @@ def home_assistant(entity):
         "device_class": kind,
     }
     about = {key: value for key, value in about.items() if value}
+    if state in ("playing", "paused"):
+        about |= SONG
     return {"entity_id": entity, "state": state, "attributes": about}
 
 
@@ -363,6 +381,8 @@ def answer(host, path, query):
         return games(path)
     if host == "logos.test":
         return logo(int(path.strip("/").split(".")[0]))
+    if "/media_player_proxy/" in path:
+        return logo(7)
     if "/api/states/" in path:
         return home_assistant(path.rsplit("/", 1)[1])
     if path.endswith(".ics"):
@@ -397,6 +417,9 @@ class Handler(BaseHTTPRequestHandler):
         if link.path.endswith("/audio/transcriptions"):
             return self.reply(200, json.dumps({"text": "How far away is the moon?"}))
         body = json.loads(body)
+        if "/api/services/" in link.path:
+            switch(body["entity_id"])
+            return self.reply(200, "[]")
         text = json.dumps(assistant(body, "anthropic" in link.path))
         self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
 

@@ -6,7 +6,7 @@ the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
 far are `clock`, `flip-clock`, `analog-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
-`countdown`, `todo`, `home-assistant`, `air`, `sun`, `text`, `qr`, `system`, `updates`, `assistant` and `script`.
+`countdown`, `todo`, `home-assistant`, `now-playing`, `air`, `sun`, `text`, `qr`, `system`, `updates`, `assistant` and `script`.
 
 ## Why it exists
 
@@ -50,7 +50,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   network. `obey` in `src/dashboard.rs` carries them out, but not while the clock flips.
 - **Touch:** `view` puts a press handler on every module and a swipe recognizer on the page. They only leave a
   `Touch` for the next poll, where `feel` in `src/dashboard.rs` acts on it. It waits only if a flip clock on the screen is flipping.
-  A module hears of a tap in `tap`. Tests touch with Rune's `Runtime`.
+  A module hears of a tap in `tap`, with the number of the part that it marked with `Look::part`. Tests touch with Rune's `Runtime`.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with
   `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
   `Watch` also keeps what `mantel screen` asked for. Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.
@@ -129,7 +129,8 @@ location in them. Mask those before printing anything from there.
   number, not their letters.
 - `calcard` expands repeating events. `prepare` in `calendar/ics.rs` works around four faults in it, so
   rerun those tests when bumping it.
-- `home-assistant` only reads. Neither its token nor its link may show up in a message.
+- `home_assistant/remote.rs` is what `home-assistant` and `now-playing` share: one thread reads what they show and
+  carries out taps. Never let a tap reach a lock or an alarm. Neither the token nor the link may show up in a message.
 - `assistant` sends plain requests to Claude and ChatGPT, because Claude's SDK would add an async runtime and 39 packages.
   Every answer costs money, so `Api::ask` only returns an `Err` that `Fetch` tries again after a minute if nobody
   was paid. Never log a key, a prompt or a question.

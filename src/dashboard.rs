@@ -39,8 +39,8 @@ type Text = Result<String, String>;
 /// What a finger did, or a mouse.
 #[derive(Clone, Debug, PartialEq)]
 enum Touch {
-    /// On this module, if any.
-    Tap(Option<String>),
+    /// On this module, if any, and on this part of it.
+    Tap(Option<String>, Option<usize>),
     Swipe(Turn),
 }
 
@@ -176,7 +176,7 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
             };
             to_assistant(s, now, ask).map(|()| Vec::new())
         }
-        Order::Listen => to_assistant(s, now, |module| module.tap()).map(|()| Vec::new()),
+        Order::Listen => to_assistant(s, now, |module| module.tap(None)).map(|()| Vec::new()),
     }
 }
 
@@ -253,11 +253,11 @@ fn feel(s: &mut State, touch: &Touch, now: &ZonedDateTime) {
             // There can be no other page.
             let _ = s.pages.pick(to, now);
         }
-        Touch::Tap(name) => {
+        Touch::Tap(name, part) => {
             let is_it = |shown: &&mut Shown| Some(&shown.entry.name) == name.as_ref();
             if let Some(shown) = s.modules.iter_mut().find(is_it)
                 && shown.on == Some(true)
-                && shown.module.tap()
+                && shown.module.tap(*part)
                 && s.pages.page_with(&shown.entry.name).is_some()
             {
                 s.pages.stay(now);
@@ -623,7 +623,15 @@ fn look<'a>(
         align: align(at.anchor),
         screen_w: w,
         words,
+        mark: screen.touch.then_some(mark),
     }
+}
+
+fn mark(part: El, name: &str, number: usize) -> El {
+    let name = name.to_owned();
+    part.on_background_press(move |s: &mut State, _: &mut Tx| {
+        touched(s, Touch::Tap(Some(name.clone()), Some(number)));
+    })
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -660,7 +668,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let module = if s.screen.touch {
             let name = shown.entry.name.clone();
             module.on_background_press(move |s: &mut State, _: &mut Tx| {
-                touched(s, Touch::Tap(Some(name.clone())));
+                touched(s, Touch::Tap(Some(name.clone()), None));
             })
         } else {
             module
@@ -680,7 +688,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             arena.add(PanRecognizer::horizontal());
         };
         page = page
-            .on_background_press(|s: &mut State, _: &mut Tx| touched(s, Touch::Tap(None)))
+            .on_background_press(|s: &mut State, _: &mut Tx| touched(s, Touch::Tap(None, None)))
             .on_gesture_arena(sideways, panned);
     }
 
@@ -948,14 +956,20 @@ mod tests {
         let mut runtime = touchable("");
         let middle = [500.0, 250.0];
         let mut to = |x: f32, y: f32| swipe(&mut runtime, middle, [x, y]);
-        assert_eq!(to(500.0, 250.0), Some(Touch::Tap(Some("date".into()))));
+        assert_eq!(
+            to(500.0, 250.0),
+            Some(Touch::Tap(Some("date".into()), None))
+        );
         assert_eq!(to(300.0, 260.0), Some(Touch::Swipe(Turn::Next)));
         assert_eq!(to(700.0, 240.0), Some(Touch::Swipe(Turn::Previous)));
         // Too short, or not sideways.
         assert_eq!(to(540.0, 250.0), None);
         assert_eq!(to(510.0, 450.0), None);
         let edge = [20.0, 20.0];
-        assert_eq!(swipe(&mut runtime, edge, edge), Some(Touch::Tap(None)));
+        assert_eq!(
+            swipe(&mut runtime, edge, edge),
+            Some(Touch::Tap(None, None))
+        );
 
         // A mouse can do the same, but never shows.
         for [x, y] in [middle, edge] {

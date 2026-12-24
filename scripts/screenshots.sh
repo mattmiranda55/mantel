@@ -75,11 +75,11 @@ draw() {
     cp "$(printf '%s\n' "$folder/$1"/*.png | tail -n 1)" "docs/images/$1.png"
 }
 cp src/layouts/*.toml "$folder"
-# One page of the sample each, with Home Assistant and the assistant, and without what is only true of this machine.
+# One page of the sample each, with Home Assistant, a song and the assistant, and without what is only true of this machine.
 for page in time weather news home; do
     awk -v RS= -v ORS='\n\n' -v page="[pages.$page]" '/\[night]/ || /\[pages\./ && !index($0, page) { next } 1' \
         docs/sample.toml |
-        sed 's/"todo", /&"home-assistant", "assistant", /; s/^show = .*/show = ["memory", "disk", "uptime"]/' \
+        sed 's/"todo", /&"home-assistant", "now-playing", "assistant", /; s/^show = .*/show = ["memory", "disk", "uptime"]/' \
             >"$folder/sample-$page.toml"
 done
 pids=()

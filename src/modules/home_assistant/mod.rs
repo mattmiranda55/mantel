@@ -1,17 +1,18 @@
-//! `[home-assistant]`: the state of chosen things in a home. It only reads.
+//! `[home-assistant]`: the state of chosen things in a home. A tap can switch the ones that allow it.
 
 mod api;
+pub mod connection;
+pub mod remote;
 
-use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, Poll, Update, Wake, calm, color, every_ms, half_minute, labelled, problem,
-    settings, white,
+    Kind, Look, Module, Poll, Update, color, every_ms, half_minute, labelled, problem, settings,
+    white,
 };
 use crate::words::Words;
-use api::{Api, Entity, State, Thing};
+use api::{Api, Entity, State};
+use remote::Remote;
 use rune::{Color, El, col, el};
 use serde::Deserialize;
-use std::time::Duration;
 use toml::Table;
 
 pub const KIND: Kind = Kind {
@@ -19,9 +20,6 @@ pub const KIND: Kind = Kind {
     private: &["token", "entities"],
     build,
 };
-
-/// States fade once fetching them has failed for this many times `every`.
-const OLD_AFTER: i64 = 5;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,12 +35,10 @@ struct Settings {
 }
 
 struct Home {
-    api: Option<Api>,
-    fetch: Option<Fetch<Vec<Thing>>>,
-    every_ms: i64,
+    remote: Remote<Api>,
+    /// Which entities a tap switches.
+    taps: Vec<bool>,
     color: Color,
-    /// Whether the states are too old to trust.
-    old: bool,
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
@@ -52,11 +48,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         return Err(format!("every is {:?}, but can't be under \"5s\"", s.every));
     }
     Ok(Box::new(Home {
-        api: Some(Api::new(&s.link, &s.token, s.entities)?),
-        fetch: None,
-        every_ms: every,
+        taps: s.entities.iter().map(|entity| entity.tap).collect(),
+        remote: Remote::new(Api::new(&s.link, &s.token, s.entities)?, every),
         color: color(&s.color)?,
-        old: false,
     }))
 }
 
@@ -82,44 +76,39 @@ fn say<'a>(state: &'a State, words: &Words) -> &'a str {
 
 impl Module for Home {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        let every = Duration::from_millis(self.every_ms as u64);
-        let fetch = self.fetch.get_or_insert_with(|| {
-            let mut api = self.api.take().expect("this only starts once");
-            let name = cx.name.to_owned();
-            Fetch::start(cx.name, cx.waker, every, move |_| api.fetch(&name))
-        });
-        let heard = fetch.listen();
-        let now_ms = cx.now.timestamp().as_millisecond();
-        let old_at = fetch
-            .failing_since
-            .map(|since| calm(since.as_millisecond() + OLD_AFTER * self.every_ms));
-        let old = old_at.is_some_and(|at| at <= now_ms);
-        let aged = std::mem::replace(&mut self.old, old) != old;
-        let wake = old_at.filter(|_| !old);
-        Update {
-            changed: heard || aged,
-            wake: wake.map_or(Wake::Never, Wake::At),
-        }
+        self.remote.poll(cx)
+    }
+
+    fn tap(&mut self, part: Option<usize>) -> bool {
+        part.is_some_and(|entity| self.remote.tap(entity))
     }
 
     fn view(&self, look: &Look) -> El {
         let h = look.size;
-        let fetch = self.fetch.as_ref();
-        let Some(things) = fetch.and_then(|fetch| fetch.value.as_ref()) else {
-            let why = fetch.and_then(|fetch| fetch.problem.as_ref());
-            return el().children(why.map(|why| problem(look.name, why, look)));
+        let why = self.remote.problem();
+        let why = why.map(|why| problem(look.name, why, look));
+        let Some(things) = self.remote.seen() else {
+            return el().children(why);
         };
         let width = look.width.unwrap_or(h * 16.0);
-        let things = things.iter().map(|thing| {
+        let lines = things.iter().zip(&self.taps).enumerate();
+        let lines = lines.map(|(entity, (thing, tap))| {
             let faded = matches!(thing.state, State::Unknown | State::Missing);
             let state = say(&thing.state, look.words);
-            labelled(&thing.name, state, faded, self.color, width, look)
+            let line = labelled(&thing.name, state, faded, self.color, width, look);
+            // The gap between two lines belongs to them, so that a finger finds them.
+            let line = line.py(h * 0.275);
+            if *tap { look.part(line, entity) } else { line }
         });
-        let things = col().w(width).gap(h * 0.55).children(things);
-        if self.old {
-            things.opacity(0.4)
+        let lines = col().w(width).my(-h * 0.275).children(lines);
+        let lines = if self.remote.old {
+            lines.opacity(0.4)
         } else {
-            things
+            lines
+        };
+        match why {
+            Some(why) => col().gap(h * 0.55).child(lines).child(why),
+            None => lines,
         }
     }
 }

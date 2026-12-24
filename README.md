@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi and other Linux machines
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are three clocks, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, Claude or ChatGPT, QR codes,
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, what is playing, Claude or ChatGPT, QR codes,
 your own text, the Pi's own temperature and memory, and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
@@ -182,6 +182,8 @@ With a touchscreen, or a mouse:
 
 - Swipe left or right to turn the page. It then stays for at least one `every`.
 - Tap `images` or `news` for the next picture or headline.
+- Tap a light in `home-assistant` to switch it, if it has `tap = true`.
+- Tap `now-playing` to pause the music and go on.
 - Tap the `assistant` to ask it something, if it has a microphone.
 - Tap a message from `mantel say` to take it away.
 - Tap a dark screen to turn it on for a minute.
@@ -323,13 +325,22 @@ such as Syncthing, Nextcloud or Obsidian. The screen follows within a few second
 file = "~/todo.md"        # with lines like "- [ ] Milk"
 ```
 
-**Home Assistant.** The state of the things you list. It changes nothing in your home.
+**Home Assistant.** The state of the things you list. A tap can switch the ones with `tap = true`.
 
 ```toml
 [home-assistant]
 link = "http://homeassistant.local:8123"
 token = "..."             # a long-lived access token
 entities = [{ id = "sensor.living_room_temperature", name = "Living room" }]
+```
+
+**Now playing.** The song or film that a player of Home Assistant plays, with its cover. This is also how Spotify works.
+
+```toml
+[now-playing]
+link = "http://homeassistant.local:8123"
+token = "..."
+players = ["media_player.living_room"]
 ```
 
 **An assistant.** What Claude or ChatGPT says to a prompt every morning, and to `mantel ask`. It needs an API key, and you

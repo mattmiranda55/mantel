@@ -438,7 +438,7 @@ impl Module for Assistant {
     }
 
     /// Starts to listen, or ends that.
-    fn tap(&mut self) -> bool {
+    fn tap(&mut self, _part: Option<usize>) -> bool {
         match &self.listening {
             Some((listening, _)) => listening.finish(),
             None => self.tapped = self.ear.is_some(),

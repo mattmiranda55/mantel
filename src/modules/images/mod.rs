@@ -319,7 +319,7 @@ impl Module for Images {
     }
 
     /// Goes on to the next picture, once it is ready.
-    fn tap(&mut self) -> bool {
+    fn tap(&mut self, _part: Option<usize>) -> bool {
         self.changes_at = 0;
         self.shown.is_some()
     }

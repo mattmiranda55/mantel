@@ -211,7 +211,7 @@ The choices that shape the work. The owner may have changed some of these, so go
 | 2 | How do pages and `[modules]` fit together? | `[modules] enabled` is on every page, `[pages.<name>] enabled` only on that one |
 | 3 | What turns a page? | Time only: every so often, and pages can have hours of the day |
 | 4 | What does the night setting do? | Turns the monitor off, or dims it |
-| 5 | Which smart home system? | Home Assistant, over its REST API, only reading |
+| 5 | Which smart home system? | Home Assistant, over its REST API. It only switches things with `tap = true` |
 | 6 | Where does the to-do list come from? | A text file on the Pi. No accounts |
 | 7 | Spotify, stocks, traffic? | Open. Claude left them out of this plan because they need accounts or keys. The owner never ruled them out |
 | 8 | Which languages first? | English, German, Spanish, French, Italian, Dutch, Portuguese |
@@ -1055,6 +1055,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | Calendar | The month on a page with `flip-clock` | flip at 60 fps |
 | `assistant` with `voice` | Ask across a room with a USB microphone, with music on as well, and with each way to get text | stop listening after the question, and understand it |
 | `assistant` with `voice` | whisper.cpp as `voice_command` with a `flip-clock` on the page | flip at 60 fps meanwhile |
+| `home-assistant`, `now-playing` | Tap a real light, a scene and a player | switch within a second, and show the new state soon after |
 | Touch | On a touchscreen: swipe both ways, tap `news`, and tap a screen that `mantel screen off` turned off | turn the page, go to the next headline, and turn the screen on for a minute |
 | `assistant` | `mantel ask "How far away is the moon?"` with a real key, for each service, with and without `web = true` | answer within half a minute, with its websites if it searched |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |

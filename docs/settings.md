@@ -500,7 +500,7 @@ link = "http://homeassistant.local:8123"
 token = "..."
 entities = [
   { id = "sensor.living_room_temperature", name = "Living room" },
-  { id = "light.kitchen" },
+  { id = "light.kitchen", tap = true },
 ]
 ```
 
@@ -518,11 +518,47 @@ Each entry of `entities` has:
 |---|---|---|
 | `id` | | What Home Assistant calls it, such as `"light.kitchen"`. |
 | `name` | | What to call it on the screen. Without it, the name that Home Assistant has. |
+| `tap` | `false` | A tap on its line switches it. |
+
+A tap turns a `light`, `switch`, `fan` or `input_boolean` on or off, opens or closes a `cover`, starts a `scene` or
+`script`, and presses a `button` or `input_button`. Locks and alarms can't be tapped. Anyone who reaches the screen can
+tap it, so leave `tap` off for a `cover` that is a garage door.
 
 To make a token, click your name in Home Assistant, open Security, and create one under Long-lived access tokens. It can
 do everything that you can, so it is safer to add a separate user for mantel and make it there.
 
 The states fade if Home Assistant can't be reached for five times `every`.
+
+## now-playing
+
+What a player of Home Assistant plays: music, a film or a program. Home Assistant can connect to Spotify, Sonos, Apple TV,
+Chromecast and many others. The module is gone while nothing plays, and faded while it is paused. `size` is the height of
+the cover.
+
+```toml
+[now-playing]
+x = "50%"
+y = "90%"
+size = "10%"
+card = true
+link = "http://homeassistant.local:8123"
+token = "..."
+players = ["media_player.living_room", "media_player.spotify"]
+```
+
+| Setting | Default | |
+|---|---|---|
+| `link` | | As in `home-assistant`. |
+| `token` | | As in `home-assistant`. |
+| `players` | | The first of these that plays something is shown. |
+| `every` | `"10s"` | How often to look, `"5s"` or more. |
+| `cover` | `true` | The picture of the album or film. |
+| `artist` | `true` | The artist, or the name of the series. |
+| `album` | `false` | |
+| `tap` | `true` | A tap pauses it and goes on. |
+| `color` | `"#ffffff"` | |
+
+If a cover is on another server, such as Spotify's, mantel gets it from there without the token.
 
 ## text
 

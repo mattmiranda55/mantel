@@ -34,7 +34,8 @@ pub struct Fetch<T> {
     /// Since when every try has failed.
     pub failing_since: Option<Timestamp>,
     news: Arc<Mutex<Option<News<T>>>>,
-    _stop: Sender<()>,
+    /// Runs `fetch` again at once. Dropping it stops the thread.
+    again: Sender<()>,
 }
 
 /// What arrived since the last look. It only holds the newest, because nobody looks at a module that
@@ -55,7 +56,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
         mut fetch: impl FnMut(&dyn Fn(T)) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let news = Arc::new(Mutex::new(None));
-        let (stop, stopped) = channel::<()>();
+        let (again, asked) = channel::<()>();
         let (name, waker, slot) = (name.to_owned(), waker.clone(), news.clone());
         std::thread::spawn(move || {
             let tell = |value: Option<T>, failure: Option<(String, Timestamp)>| {
@@ -94,7 +95,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
                     )
                 });
                 tell(value, failure.clone());
-                if stopped.recv_timeout(wait) != Err(RecvTimeoutError::Timeout) {
+                if asked.recv_timeout(wait) == Err(RecvTimeoutError::Disconnected) {
                     return;
                 }
             }
@@ -104,8 +105,14 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
             problem: None,
             failing_since: None,
             news,
-            _stop: stop,
+            again,
         }
+    }
+
+    /// Runs `fetch` again without waiting for its time.
+    pub fn again(&self) {
+        // The thread only ends early if it panicked.
+        let _ = self.again.send(());
     }
 
     /// Takes in what has arrived. Returns whether it was anything new.

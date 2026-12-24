@@ -1,10 +1,9 @@
 //! Reads the states of things from Home Assistant.
 
-use crate::modules::fetch::{self, host};
+use super::connection::{Connection, is_id};
+use super::remote::Source;
 use serde::Deserialize;
 use std::collections::HashSet;
-use ureq::Agent;
-use ureq::http::{HeaderValue, Uri};
 
 /// Something in Home Assistant, by its id.
 #[derive(Clone, Deserialize)]
@@ -13,6 +12,9 @@ pub struct Entity {
     id: String,
     /// What to call it, instead of the name it has there.
     name: Option<String>,
+    /// Whether a tap switches it.
+    #[serde(default)]
+    pub tap: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,9 +58,7 @@ struct Attributes {
 }
 
 pub struct Api {
-    agent: Agent,
-    link: String,
-    token: HeaderValue,
+    home: Connection,
     entities: Vec<Entity>,
     /// What was missing the last time, to say so once.
     missing: HashSet<String>,
@@ -66,16 +66,7 @@ pub struct Api {
 
 impl Api {
     pub fn new(link: &str, token: &str, entities: Vec<Entity>) -> Result<Self, String> {
-        let web = link.starts_with("http://") || link.starts_with("https://");
-        if !web || link.parse::<Uri>().is_err() || link.contains('?') {
-            return Err("link has to look like http://homeassistant.local:8123".into());
-        }
-        let token = token.trim();
-        let mut header = HeaderValue::from_str(&format!("Bearer {token}"))
-            .ok()
-            .filter(|_| !token.is_empty() && !token.contains(char::is_whitespace))
-            .ok_or("token has to be a long-lived access token from Home Assistant")?;
-        header.set_sensitive(true);
+        let home = Connection::new(link, token)?;
         if entities.is_empty() {
             return Err("entities is empty".into());
         }
@@ -84,21 +75,32 @@ impl Api {
                 "each id in entities has to look like \"light.kitchen\", in small letters".into(),
             );
         }
+        if entities
+            .iter()
+            .any(|entity| entity.tap && action(&entity.id).is_none())
+        {
+            return Err(
+                "entities has a tap on something that a tap can't switch. It can be a light, switch, fan, \
+                 input_boolean, cover, scene, script, button or input_button"
+                    .into(),
+            );
+        }
         Ok(Self {
-            agent: fetch::agent(),
-            link: link.trim_end_matches('/').to_owned(),
-            token: header,
+            home,
             entities,
             missing: HashSet::new(),
         })
     }
+}
 
-    /// Logs what is missing with the `name` of the section.
-    pub fn fetch(&mut self, name: &str) -> Result<Vec<Thing>, String> {
+impl Source for Api {
+    type Seen = Vec<Thing>;
+
+    fn fetch(&mut self, name: &str) -> Result<Vec<Thing>, String> {
         let mut things = Vec::new();
         for entity in &self.entities {
             let id = &entity.id;
-            let reply = self.get(id)?;
+            let reply: Option<Reply> = self.home.state(id)?;
             if reply.is_some() {
                 self.missing.remove(id);
             } else if self.missing.insert(id.clone()) {
@@ -113,42 +115,21 @@ impl Api {
         Ok(things)
     }
 
-    fn get(&self, id: &str) -> Result<Option<Reply>, String> {
-        let host = host(&self.link);
-        let reply = self
-            .agent
-            .get(format!("{}/api/states/{id}", self.link))
-            .header("Authorization", self.token.clone())
-            // The token isn't sent along to where a link leads.
-            .config()
-            .max_redirects(0)
-            .build()
-            .call()
-            .and_then(|mut reply| {
-                let status = reply.status().as_u16();
-                Ok((status, reply.body_mut().read_to_string()?))
-            });
-        match reply {
-            Ok((300..=399, _)) => Err("link leads to another address. Set link to that one".into()),
-            Ok((_, text)) => serde_json::from_str(&text)
-                .map(Some)
-                .map_err(|_| format!("{host} doesn't answer like Home Assistant")),
-            Err(ureq::Error::StatusCode(404)) => Ok(None),
-            Err(ureq::Error::StatusCode(401)) => {
-                Err("Home Assistant refused the token. Make a new one on your profile page".into())
-            }
-            Err(e) => Err(format!("cannot read {id} from {host}: {e}")),
-        }
+    fn tap(&self, entity: usize) -> Result<(), String> {
+        let id = &self.entities[entity].id;
+        let action = action(id).expect("only entities with an action take a tap");
+        self.home.act(id, action)
     }
 }
 
-fn is_id(id: &str) -> bool {
-    let word = |part: &str| {
-        let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
-        !part.is_empty() && part.chars().all(fits)
-    };
-    id.split_once('.')
-        .is_some_and(|(domain, name)| word(domain) && word(name))
+/// What a tap does with that kind of thing. There is none for a lock or an alarm, because anyone can tap a screen.
+fn action(id: &str) -> Option<&'static str> {
+    match id.split_once('.')?.0 {
+        "light" | "switch" | "fan" | "input_boolean" | "cover" => Some("toggle"),
+        "scene" | "script" => Some("turn_on"),
+        "button" | "input_button" => Some("press"),
+        _ => None,
+    }
 }
 
 fn state(id: &str, reply: &Reply) -> State {
@@ -212,6 +193,7 @@ mod tests {
         Entity {
             id: id.into(),
             name: name.map(Into::into),
+            tap: false,
         }
     }
 
@@ -343,8 +325,53 @@ mod tests {
     fn the_token_does_not_follow_a_link() {
         let link = serve(|_| (302, "moved"));
         let mut api = api(&link, TOKEN, &["light.a"]).unwrap();
-        let error = api.fetch("home-assistant").unwrap_err();
-        assert!(error.contains("another address"), "{error}");
+        for error in [
+            api.fetch("home-assistant").unwrap_err(),
+            api.tap(0).unwrap_err(),
+        ] {
+            assert!(error.contains("another address"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_tap_switches_what_it_can() {
+        let (tell, asked) = std::sync::mpsc::channel();
+        let link = serve(move |head| {
+            assert!(
+                head.to_lowercase()
+                    .contains("content-type: application/json")
+            );
+            tell.send(head.split(' ').nth(1).unwrap().to_owned())
+                .unwrap();
+            if head.contains("scene") {
+                (400, "secret")
+            } else {
+                (200, "[]")
+            }
+        });
+        let tappable = |id: &str| Entity {
+            tap: true,
+            ..entity(id, None)
+        };
+        let ids = ["light.a", "cover.b", "button.c", "scene.d"].map(tappable);
+        let api = Api::new(&link, TOKEN, ids.to_vec()).unwrap();
+        for (part, action) in [
+            (0, "light/toggle"),
+            (1, "cover/toggle"),
+            (2, "button/press"),
+        ] {
+            api.tap(part).unwrap();
+            assert_eq!(asked.recv().unwrap(), format!("/api/services/{action}"));
+        }
+        let error = api.tap(3).unwrap_err();
+        assert!(
+            error.contains("cannot switch scene.d") && !error.contains("secret"),
+            "{error}"
+        );
+        for id in ["lock.door", "alarm_control_panel.home", "sensor.a"] {
+            let error = Api::new(&link, TOKEN, vec![tappable(id)]).err().unwrap();
+            assert!(error.contains("entities") && !error.contains(id), "{error}");
+        }
     }
 
     #[test]
