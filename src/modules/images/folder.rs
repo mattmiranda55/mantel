@@ -40,10 +40,9 @@ pub struct Folder {
 impl Folder {
     /// `path` starts with `/` or `~/`.
     pub fn new(path: &str) -> Result<Self, String> {
-        let path = whole_path(path)?.ok_or(format!(
-            "folder is {path:?}, but has to start with \"/\" or \"~/\". \
-             For a folder in a bucket, also set link"
-        ))?;
+        let path = whole_path(path)?.ok_or(
+            "folder has to start with \"/\" or \"~/\". For a folder in a bucket, also set link",
+        )?;
         Ok(Self {
             path,
             skipped: HashSet::new(),

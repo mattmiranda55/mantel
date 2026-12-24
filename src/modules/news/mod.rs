@@ -68,9 +68,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if s.feeds.is_empty() {
         return Err("feeds is empty".into());
     }
-    let web = |link: &&String| !link.starts_with("https://") && !link.starts_with("http://");
-    if let Some(link) = s.feeds.iter().find(web) {
-        return Err(format!("the feed {link:?} has to start with https://"));
+    let web = |link: &String| link.starts_with("https://") || link.starts_with("http://");
+    if !s.feeds.iter().all(web) {
+        return Err("each of the feeds has to start with https://".into());
     }
     if s.lines == 0 {
         return Err("lines has to be at least 1".into());
@@ -184,7 +184,11 @@ mod tests {
         assert_eq!(try_build(&full), None);
         assert!(try_build("").unwrap().contains("feeds"));
         assert!(try_build("feeds = []").unwrap().contains("empty"));
-        assert!(try_build("feeds = ['x.test']").unwrap().contains("x.test"));
+        assert!(
+            try_build("feeds = ['x.test']")
+                .unwrap()
+                .contains("https://")
+        );
         assert!(
             try_build(&format!("{feed}lines = 0"))
                 .unwrap()

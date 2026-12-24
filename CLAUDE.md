@@ -79,6 +79,7 @@ examples in it. `scripts/screenshots.sh` makes the README's pictures of them, wi
 2. List its `KIND` in `KINDS` in `src/modules/mod.rs`.
 3. Put settings such as keys and locations in `KIND.private`, so that `config export` hides them. Links
    are always hidden.
+4. Describe it in `docs/settings.md`, which a test compares with its `Settings`, and briefly in the README.
 
 The dashboard takes the settings in `Place` (`src/config.rs`) out of the section, so a module only sees
 its own. It also draws the `card` and `title` around a module. `poll` returns when it next has to run. A module keeps running through a reload

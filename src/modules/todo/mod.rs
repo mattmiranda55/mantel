@@ -54,10 +54,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if s.items == 0 {
         return Err("items has to be at least 1".into());
     }
-    let file = &s.file;
-    let path = whole_path(file)?.ok_or(format!(
-        "file is {file:?}, but has to start with \"/\" or \"~/\""
-    ))?;
+    let path = whole_path(&s.file)?.ok_or("file has to start with \"/\" or \"~/\"")?;
     Ok(Box::new(Todo {
         path,
         fetch: None,

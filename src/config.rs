@@ -1040,6 +1040,92 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_page_has_every_setting() {
+        let page = include_str!("../docs/settings.md");
+        let sections: Vec<_> = page
+            .split("\n## ")
+            .skip(1)
+            .map(|section| section.split_once('\n').unwrap())
+            .collect();
+        let known = |text: &str| -> Vec<String> {
+            let error = error(text);
+            let (_, names) = error.split_once("settings are: ").expect(&error);
+            let names = names.lines().next().unwrap().split(", ");
+            names.map(str::to_owned).collect()
+        };
+        let mut titles = vec!["modules", "screen", "pages", "night", "Every module"];
+        titles.extend(KINDS.iter().map(|kind| kind.name));
+        let found: Vec<_> = sections.iter().map(|(title, _)| *title).collect();
+        assert_eq!(sorted(&found), sorted(&titles));
+        for (title, section) in sections {
+            let mut names = match title {
+                "modules" => known("[modules]\n'?' = 1"),
+                "screen" | "night" => {
+                    known(&format!("[modules]\nenabled = []\n[{title}]\n'?' = 1"))
+                }
+                "pages" => known("[pages.a]\n'?' = 1"),
+                "Every module" => PLACE_KEYS.map(str::to_owned).to_vec(),
+                name => {
+                    let on = format!("[modules]\nenabled = ['{name}']\n[{name}]\n{PLACE}");
+                    let mut names = known(&format!("{on}'?' = 1"));
+                    names.retain(|name| !PLACE_KEYS.contains(&name.as_str()));
+                    for list in ["calendars", "entities"] {
+                        if names.iter().any(|name| name == list) {
+                            names.extend(known(&format!("{on}{list} = [{{ '?' = 1 }}]")));
+                        }
+                    }
+                    names
+                }
+            };
+            if title == "pages" {
+                names.push("every".into());
+            }
+            let rows = section.lines().filter(|line| line.starts_with("| `"));
+            let cells = rows.map(|row| row.split('|').nth(1).unwrap());
+            let written: Vec<_> = cells
+                .flat_map(|cell| cell.split('`').skip(1).step_by(2))
+                .collect();
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            assert_eq!(sorted(&written), sorted(&names), "{title}");
+        }
+    }
+
+    fn sorted<'a>(names: &[&'a str]) -> Vec<&'a str> {
+        let mut names = names.to_vec();
+        names.sort_unstable();
+        names
+    }
+
+    #[test]
+    fn the_examples_work() {
+        let settings = include_str!("../docs/settings.md");
+        let readme = include_str!("../README.md");
+        let readme = readme.split_once("\n## Modules\n").unwrap().1;
+        for (docs, place) in [(settings, ""), (readme, PLACE)] {
+            for example in docs.split("```toml\n").skip(1) {
+                let example = example.split("```").next().unwrap();
+                let headers = example
+                    .lines()
+                    .filter_map(|line| line.strip_prefix('[')?.strip_suffix(']'));
+                let modules: Vec<_> = headers
+                    .filter(|name| kind(name.split('.').next().unwrap()).is_some())
+                    .collect();
+                if example.contains("enabled = ") {
+                    continue;
+                }
+                let mut text = format!("[modules]\nenabled = {modules:?}\n{example}");
+                for name in &modules {
+                    let header = format!("\n[{name}]\n");
+                    text = text.replacen(&header, &format!("{header}{place}"), 1);
+                }
+                if let Err(e) = check(&text, Path::new("mantel.toml")) {
+                    panic!("{e}\n{text}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn fonts_are_found_next_to_the_config() {
         let folder = std::env::temp_dir().join(format!("mantel-font-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
