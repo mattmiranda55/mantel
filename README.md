@@ -174,3 +174,7 @@ cargo run --release -- run --windowed --config src/starter.toml    # Esc or q cl
 
 Don't build it on a Pi, which runs out of memory. `scripts/deploy.sh` builds it on another computer and
 installs it over SSH.
+
+## License
+
+[MIT](LICENSE)
