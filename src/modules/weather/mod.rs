@@ -8,7 +8,7 @@ use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, s
 use forecast::{Day, Forecast, Period, Source};
 use icons::Icons;
 use jiff::Zoned;
-use rune::{Color, El, TextStyle, col, el, row, text};
+use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
@@ -34,8 +34,23 @@ struct Settings {
     /// How many days to show, up to 6.
     #[serde(default = "three")]
     days: usize,
+    /// Starts with today until its evening. If not, always with tomorrow.
+    #[serde(default = "yes")]
+    today: bool,
+    #[serde(default)]
+    layout: Layout,
     #[serde(default = "white")]
     color: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Layout {
+    /// Everything side by side, where `size` is the height of it all.
+    #[default]
+    Row,
+    /// A line for each day under the weather now, where `size` is the height of the weather now.
+    Stacked,
 }
 
 fn yes() -> bool {
@@ -64,6 +79,8 @@ struct Weather {
     icons: Option<Icons>,
     current: bool,
     days: usize,
+    today: bool,
+    layout: Layout,
     color: Color,
     now: Zoned,
     /// When the forecast on screen has to move on to the next hour or day.
@@ -91,6 +108,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         icons: None,
         current: s.current,
         days: s.days,
+        today: s.today,
+        layout: s.layout,
         color: color(&s.color)?,
         now: Zoned::default(),
         changes_at: None,
@@ -137,7 +156,15 @@ impl Module for Weather {
         };
         let now = self.now.timestamp();
         let current = forecast.now(now).filter(|_| self.current);
-        let days = forecast.days(now).take(self.days);
+        let skip = |day: &Day| !self.today && day.date <= self.now.date();
+        let days = forecast.days(now).filter(|day| !skip(day)).take(self.days);
+        if self.layout == Layout::Stacked {
+            return col()
+                .w(look.width.unwrap_or(look.size * 4.0))
+                .gap(look.size * 0.08)
+                .children(current.map(|period| self.current(period, look)))
+                .children(days.map(|day| self.day_line(&day, look)));
+        }
         row()
             .items_center()
             .gap(look.size * 0.35)
@@ -158,12 +185,15 @@ impl Weather {
 
     fn current(&self, period: &Period, look: &Look) -> El {
         let h = look.size;
+        let feels = period.feels_like.map(|t| format!("{t:.0}°"));
+        let feels = feels.filter(|feels| *feels != degrees(period));
+        let words = match feels {
+            Some(feels) => format!("{}  ·  Feels like {feels}", period.words),
+            None => period.words.clone(),
+        };
         let words = col()
             .child(self.text(degrees(period), h * 0.5, 600.0, look))
-            .child(
-                self.text(period.words.clone(), h * 0.17, 500.0, look)
-                    .opacity(0.7),
-            );
+            .child(self.text(words, h * 0.17, 500.0, look).opacity(0.7));
         row()
             .items_center()
             .gap(h * 0.12)
@@ -171,18 +201,34 @@ impl Weather {
             .child(words)
     }
 
-    fn day(&self, day: &Day, look: &Look) -> El {
-        let h = look.size;
-        let name = if day.date == self.now.date() {
+    fn name(&self, day: &Day) -> String {
+        if day.date == self.now.date() {
             "Today".into()
         } else {
             day.date.strftime("%a").to_string()
-        };
+        }
+    }
+
+    fn day_line(&self, day: &Day, look: &Look) -> El {
+        let h = look.size;
+        let part = |what: String| self.text(what, h * 0.24, 500.0, look);
+        let degree = |what: String| part(what).w(h * 0.55).align(Align::End);
+        let low = day.night.map_or(String::new(), degrees);
+        row()
+            .items_center()
+            .child(part(self.name(day)).grow(1.0))
+            .child(self.icon(day.day, h * 0.36, look))
+            .child(degree(degrees(day.day)))
+            .child(degree(low).opacity(0.6))
+    }
+
+    fn day(&self, day: &Day, look: &Look) -> El {
+        let h = look.size;
         let small = |what: String| self.text(what, h * 0.19, 500.0, look);
         let low = day.night.map(|night| small(degrees(night)).opacity(0.6));
         col()
             .items_center()
-            .child(small(name).opacity(0.7))
+            .child(small(self.name(day)).opacity(0.7))
             .child(self.icon(day.day, h * 0.46, look))
             .child(
                 row()
@@ -212,7 +258,9 @@ mod tests {
         let try_build = |section: &str| build(section.parse().unwrap()).err();
         let here = "latitude = 38.9\nlongitude = -77.0\n";
         assert_eq!(try_build(here), None);
-        let full = format!("{here}units = 'metric'\ncurrent = false\ndays = 6\ncolor = '#abc'");
+        let full = format!(
+            "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'"
+        );
         assert_eq!(try_build(&full), None);
         assert!(try_build("latitude = 38").unwrap().contains("longitude"));
         assert!(

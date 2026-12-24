@@ -1,6 +1,6 @@
 //! Reads headlines from RSS and Atom feeds.
 
-use crate::modules::fetch;
+use crate::modules::fetch::{self, host};
 use std::collections::HashSet;
 use ureq::Agent;
 
@@ -17,7 +17,7 @@ pub struct Headline {
     pub title: String,
     pub source: String,
     /// Unix seconds. Some feeds don't say.
-    published: Option<i64>,
+    pub published: Option<i64>,
 }
 
 impl Feeds {
@@ -60,12 +60,6 @@ impl Feeds {
             .map_err(|e| e.to_string())?;
         parse(&text, host(link))
     }
-}
-
-pub fn host(link: &str) -> &str {
-    let rest = link.split_once("://").map_or(link, |(_, rest)| rest);
-    let host = rest.split(['/', '?']).next().expect("split gives one part");
-    host.rsplit('@').next().expect("rsplit gives one part")
 }
 
 fn parse(text: &[u8], host: &str) -> Result<Vec<Headline>, String> {
@@ -140,11 +134,5 @@ pub mod tests {
         ];
         let titles: Vec<_> = newest(list).into_iter().map(|h| h.title).collect();
         assert_eq!(titles, ["new", "old", "no date"]);
-    }
-
-    #[test]
-    fn hosts_leave_out_anything_private() {
-        assert_eq!(host("https://me:pass@x.test/rss?key=1"), "x.test");
-        assert_eq!(host("https://x.test?key=1"), "x.test");
     }
 }

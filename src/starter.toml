@@ -9,6 +9,9 @@ enabled = ["flip-clock", "date"]
 #   anchor   which point of it sits at x and y: "center" unless you set it, or
 #            "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"
 #   font     a TTF or OTF file, like "~/fonts/Some-Font.ttf". Set it under [screen] for every module
+#   width    how wide it is, in pixels or as part of the screen's width
+#   card     true draws a box behind it
+#   title    a heading over it
 #   layer    a higher layer is drawn over a lower one: 0 unless you set it
 
 [flip-clock]

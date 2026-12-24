@@ -17,7 +17,7 @@ pub struct Fetch<T> {
     _stop: Sender<()>,
 }
 
-impl<T: Send + 'static> Fetch<T> {
+impl<T: PartialEq + Send + 'static> Fetch<T> {
     /// Runs `fetch` now, then again after `every`, or sooner if it failed. `fetch` can also show a
     /// value before it is done.
     pub fn start(
@@ -53,24 +53,35 @@ impl<T: Send + 'static> Fetch<T> {
         }
     }
 
-    /// Takes in what has arrived. Returns whether anything did.
+    /// Takes in what has arrived. Returns whether it was anything new.
     pub fn listen(&mut self) -> bool {
-        let mut heard = false;
+        let mut changed = false;
         for news in self.news.try_iter() {
-            heard = true;
-            match news {
-                Ok(value) => {
-                    self.value = Some(value);
-                    self.problem = None;
-                }
-                Err(problem) => {
+            let (value, problem) = match news {
+                Ok(value) => (Some(value), None),
+                Err(problem) => (None, Some(problem)),
+            };
+            if value.is_some() && value != self.value {
+                self.value = value;
+                changed = true;
+            }
+            if problem != self.problem {
+                if let Some(problem) = &problem {
                     eprintln!("mantel: [{}] {problem}", self.name);
-                    self.problem = Some(problem);
                 }
+                self.problem = problem;
+                changed = true;
             }
         }
-        heard
+        changed
     }
+}
+
+/// The host in a link, for messages, because the rest can hold a login or a key.
+pub fn host(link: &str) -> &str {
+    let rest = link.split_once("://").map_or(link, |(_, rest)| rest);
+    let host = rest.split(['/', '?']).next().expect("split gives one part");
+    host.rsplit('@').next().expect("rsplit gives one part")
 }
 
 pub fn agent() -> Agent {
@@ -85,6 +96,12 @@ pub fn agent() -> Agent {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn hosts_leave_out_anything_private() {
+        assert_eq!(host("https://me:pass@x.test/rss?key=1"), "x.test");
+        assert_eq!(host("https://x.test?key=1"), "x.test");
+    }
 
     #[test]
     fn a_failure_keeps_the_last_value() {

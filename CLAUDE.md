@@ -5,7 +5,8 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `flip-clock`, `date`, `weather`, `news` and `images`. `update`, multiple pages and `install.sh` are not built yet.
+far are `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. `update`, multiple
+pages and `install.sh` are not built yet.
 
 ## Why it exists
 
@@ -28,7 +29,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **Everything on screen is a module.** Each has a folder in `src/modules/` and its own section in the
   config. `[modules] enabled` lists the ones that are on, and a section can stay while its module is
   off.
-  - To come: ICS calendars, sports, and one that shows the output of any script.
+  - To come: one that shows the output of any script.
   - Let the user pick which parts of a module to show.
 - **Install:** `curl -fsSL https://<site>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
@@ -56,8 +57,8 @@ hours = 12
 3. Put settings such as keys and locations in `KIND.private`, so that `config export` hides them. Links
    are always hidden.
 
-The dashboard takes `x`, `y`, `size`, `anchor`, `layer` and `font` out of the section, so a module only sees
-its own settings. `poll` returns when it next has to run. A module keeps running through a reload
+The dashboard takes the settings in `Place` (`src/config.rs`) out of the section, so a module only sees
+its own. It also draws the `card` and `title` around a module. `poll` returns when it next has to run. A module keeps running through a reload
 unless its own settings change.
 
 A module that uses the network calls `Fetch::start` in its first `poll` (`src/modules/fetch.rs`). It
@@ -70,16 +71,22 @@ stops when the module is dropped. Keep the fetching in its own file that knows n
 - Don't change anything big as a minute turns, because it would slow the flip. Use
   `next_change` or `OFFSET_MS`, which wait two seconds past it.
 
-The owner's setup to reproduce first: flip clock (HH:MM, 12-hour, no seconds) with the date, current
-weather and a 3-day forecast (weather.gov, imperial), an RSS headline ticker, scores for chosen
-teams, and upcoming events from ICS calendars. Ask the owner for the actual values.
+**The baseline goal is to recreate the owner's MagicMirror setup.** Three cards along the top hold the
+weather (now and 3 days), upcoming events from two iCloud calendars, and games for chosen teams. The
+flip clock (HH:MM, 12-hour) and the date are below them, and a card with one headline at a time runs
+along the bottom. Its config and CSS are in `~/MagicMirror/config` on the Pi, with private links and the
+location in them. Mask those before printing anything from there.
 
 - weather.gov needs no key and only covers the United States. Its forecast starts tomorrow once the
   day is over, and `weather` shows it that way.
 - Feed links can hold a login or a key, so `news` only logs their host.
-- ESPN's `site.api.espn.com` is undocumented, so isolate it from the rest.
-- ICS needs repeating events, time zones and all-day events.
-- Download and cache team logos. They are trademarked, so don't commit them.
+- ESPN's `site.api.espn.com` is undocumented, so only `sports/espn.rs` knows about it. A team's schedule
+  says which game matters and its scoreboard has the live score. College basketball teams need their
+  number, not their letters.
+- `calcard` expands repeating events. `prepare` in `calendar/ics.rs` works around four faults in it, so
+  rerun those tests when bumping it.
+- Team logos are trademarked, so they are downloaded to `~/.cache/mantel/logos`. Don't commit them.
+- iCloud sends some calendars gzipped without being asked, so `ureq` needs its `gzip` feature.
 
 ## Hardware and what it can draw
 
@@ -126,9 +133,8 @@ What it took to reach 60 fps:
 
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
-2. Modules: calendar, then sports.
-3. Multiple pages.
-4. Release: GitHub Actions builds, `install.sh`, `update`, docs, example layouts.
+2. Multiple pages.
+3. Release: GitHub Actions builds, `install.sh`, `update`, docs, example layouts.
 
 ## Working on it
 

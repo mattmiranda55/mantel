@@ -2,14 +2,17 @@
 //!
 //! To add one, make its folder, export a `KIND` from it and list that in `KINDS`.
 
+pub mod calendar;
 pub mod date;
 mod fetch;
 pub mod flip_clock;
 pub mod images;
 pub mod news;
+pub mod sports;
 pub mod weather;
 
-use jiff::SignedDuration;
+use jiff::civil::Date;
+use jiff::{SignedDuration, ToSpan};
 use rune::{Align, Color, El, Family, TextStyle, Tx, Waker, text};
 use serde::de::DeserializeOwned;
 use toml::Table;
@@ -19,6 +22,8 @@ pub const KINDS: &[Kind] = &[
     date::KIND,
     weather::KIND,
     news::KIND,
+    calendar::KIND,
+    sports::KIND,
     images::KIND,
 ];
 
@@ -47,6 +52,8 @@ pub struct Look {
     pub font: Family,
     /// The side that text lines up on, from the module's anchor.
     pub align: Align,
+    /// How wide the module has to be, if its section says.
+    pub width: Option<f32>,
     pub screen_w: f32,
 }
 
@@ -86,11 +93,15 @@ fn color(hex: &str) -> Result<Color, String> {
     rune::color::hex(hex).ok_or(format!("color {hex:?} is not like \"#ffffff\""))
 }
 
-/// Reads how often something changes, like "30s" or "10m".
+/// Reads a time like "30s" or "10m".
+fn duration(key: &str, time: &str) -> Result<SignedDuration, String> {
+    time.parse()
+        .map_err(|_| format!("{key} is {time:?}, but has to look like \"30s\" or \"10m\""))
+}
+
+/// Reads how often something changes.
 fn every_ms(every: &str) -> Result<i64, String> {
-    let time: SignedDuration = every
-        .parse()
-        .map_err(|_| format!("every is {every:?}, but has to look like \"30s\" or \"10m\""))?;
+    let time = duration("every", every)?;
     if time < SignedDuration::from_secs(1) {
         return Err(format!("every is {every:?}, but can't be under a second"));
     }
@@ -104,11 +115,34 @@ fn next_change(now_ms: i64, every_ms: i64) -> i64 {
     ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS
 }
 
+/// How to write a time of day on a 12 or 24-hour clock.
+fn clock_format(hours: u8) -> Result<&'static str, String> {
+    match hours {
+        12 => Ok("%-I:%M %p"),
+        24 => Ok("%H:%M"),
+        _ => Err(format!("hours is {hours}, but can only be 12 or 24")),
+    }
+}
+
+/// Names a day from today on, like "Today", "Fri" or "Jan 5".
+fn day_name(date: Date, today: Date) -> String {
+    let week = today.saturating_add(7.days());
+    if date == today {
+        "Today".into()
+    } else if date == today.saturating_add(1.day()) {
+        "Tomorrow".into()
+    } else if today < date && date < week {
+        date.strftime("%a").to_string()
+    } else {
+        date.strftime("%b %-d").to_string()
+    }
+}
+
 /// Says why a module has nothing to show.
 fn problem(name: &str, why: &str, look: &Look) -> El {
     text(format!("[{name}] {why}"))
         .wrap()
-        .w(look.screen_w * 0.4)
+        .w(look.width.unwrap_or(look.screen_w * 0.4))
         .align(look.align)
         .font(TextStyle::new((look.screen_w * 0.01).max(13.0), 500.0))
         .color(Color::WHITE.alpha(0.6))
@@ -117,6 +151,15 @@ fn problem(name: &str, why: &str, look: &Look) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn days_have_short_names() {
+        let today = jiff::civil::date(2026, 12, 29);
+        let name = |days: i64| day_name(today.saturating_add(days.days()), today);
+        assert_eq!([name(0), name(1)], ["Today", "Tomorrow"]);
+        assert_eq!([name(2), name(6)], ["Thu", "Mon"]);
+        assert_eq!([name(7), name(-1)], ["Jan 5", "Dec 28"]);
+    }
 
     #[test]
     fn nothing_changes_as_a_minute_turns() {

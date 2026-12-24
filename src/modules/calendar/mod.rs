@@ -1,0 +1,279 @@
+//! `[calendar]`: what is coming up in ICS calendars.
+
+mod ics;
+
+use super::fetch::Fetch;
+use super::{
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, problem,
+    settings,
+};
+use ics::{Event, Source};
+use jiff::{ToSpan, Zoned};
+use rune::{Color, El, TextStyle, col, el, row, text};
+use serde::Deserialize;
+use std::time::Duration;
+use toml::Table;
+
+pub const KIND: Kind = Kind {
+    name: "calendar",
+    private: &[],
+    build,
+};
+
+const LOOK_AGAIN: Duration = Duration::from_secs(600);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    calendars: Vec<Calendar>,
+    /// How many events to show at most.
+    #[serde(default = "five")]
+    events: usize,
+    /// How far ahead to look.
+    #[serde(default = "year")]
+    days: i64,
+    #[serde(default = "twelve")]
+    hours: u8,
+    #[serde(default = "white")]
+    color: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Calendar {
+    link: String,
+    /// The color of the dot by its events.
+    #[serde(default = "blue")]
+    color: String,
+}
+
+fn five() -> usize {
+    5
+}
+
+fn year() -> i64 {
+    365
+}
+
+fn twelve() -> u8 {
+    12
+}
+
+fn white() -> String {
+    "#ffffff".into()
+}
+
+fn blue() -> String {
+    "#5cb0ff".into()
+}
+
+struct Shown {
+    source: Option<Source>,
+    fetch: Option<Fetch<Vec<Event>>>,
+    color: Color,
+}
+
+struct Events {
+    calendars: Vec<Shown>,
+    count: usize,
+    time_format: &'static str,
+    color: Color,
+    now: Zoned,
+    /// When an event starts or ends, or the day does.
+    changes_at: i64,
+}
+
+fn build(section: Table) -> Result<Box<dyn Module>, String> {
+    let s: Settings = settings(section)?;
+    if s.calendars.is_empty() {
+        return Err("calendars is empty".into());
+    }
+    if s.events == 0 {
+        return Err("events has to be at least 1".into());
+    }
+    if !(1..=3650).contains(&s.days) {
+        return Err(format!("days is {}, but goes from 1 to 3650", s.days));
+    }
+    let calendars = s.calendars.iter().map(|calendar| {
+        let schemes = ["https://", "http://", "webcal://"];
+        if !schemes.iter().any(|s| calendar.link.starts_with(s)) {
+            return Err("each calendar's link has to start with https:// or webcal://".into());
+        }
+        Ok(Shown {
+            source: Some(Source::new(&calendar.link, s.days)),
+            fetch: None,
+            color: color(&calendar.color)?,
+        })
+    });
+    Ok(Box::new(Events {
+        calendars: calendars.collect::<Result<_, String>>()?,
+        count: s.events,
+        time_format: clock_format(s.hours)?,
+        color: color(&s.color)?,
+        now: Zoned::default(),
+        changes_at: 0,
+    }))
+}
+
+/// Says when an event is, or when it ends if it has started.
+fn when(event: &Event, now: &Zoned, time_format: &str) -> String {
+    let zone = now.time_zone();
+    let today = now.date();
+    let start = event.start.to_zoned(zone.clone());
+    let end = event.end.to_zoned(zone.clone());
+    if event.start > now.timestamp() {
+        let day = day_name(start.date(), today);
+        return if event.all_day {
+            day
+        } else {
+            format!("{day} {}", start.strftime(time_format))
+        };
+    }
+    if event.all_day {
+        let last = end.date().saturating_sub(1.day());
+        return if last <= today {
+            "Today".into()
+        } else {
+            format!("Until {}", day_name(last, today))
+        };
+    }
+    if end.date() == today {
+        format!("Until {}", end.strftime(time_format))
+    } else {
+        format!("Until {}", day_name(end.date(), today))
+    }
+}
+
+impl Events {
+    /// The next events of every calendar, each with its calendar's color.
+    fn upcoming(&self) -> Vec<(&Event, Color)> {
+        let now = self.now.timestamp();
+        let mut events: Vec<_> = self
+            .calendars
+            .iter()
+            .flat_map(|calendar| {
+                let events = calendar.fetch.iter().flat_map(|f| &f.value).flatten();
+                events.map(|event| (event, calendar.color))
+            })
+            .filter(|(event, _)| event.end > now)
+            .collect();
+        events.sort_by_key(|(event, _)| (event.start, !event.all_day));
+        events.truncate(self.count);
+        events
+    }
+}
+
+impl Module for Events {
+    fn poll(&mut self, cx: &mut Poll) -> Update {
+        let mut heard = false;
+        for calendar in &mut self.calendars {
+            let fetch = calendar.fetch.get_or_insert_with(|| {
+                let source = calendar.source.take().expect("this only starts once");
+                Fetch::start(KIND.name, cx.waker, LOOK_AGAIN, move |_| source.fetch())
+            });
+            heard |= fetch.listen();
+        }
+        let due = cx.now.timestamp().as_millisecond() >= self.changes_at;
+        if heard || due {
+            self.now = cx.now.clone();
+            let now = self.now.timestamp();
+            let midnight = self
+                .now
+                .tomorrow()
+                .and_then(|day| day.start_of_day())
+                .expect("there is a tomorrow")
+                .timestamp();
+            let events = self.upcoming();
+            let times = events
+                .iter()
+                .flat_map(|(event, _)| [event.start, event.end]);
+            let next = times.filter(|at| *at > now).min();
+            let next = next.map_or(midnight, |at| at.min(midnight));
+            self.changes_at = next.as_millisecond() + OFFSET_MS;
+        }
+        Update {
+            changed: heard || due,
+            wake: Wake::At(self.changes_at),
+        }
+    }
+
+    fn view(&self, look: &Look) -> El {
+        let h = look.size;
+        let line = |what: String| {
+            text(what)
+                .font(TextStyle::new(h, 500.0).family(look.font))
+                .color(self.color)
+        };
+        let events = self.upcoming();
+        let fetches = || self.calendars.iter().flat_map(|c| &c.fetch);
+        if events.is_empty() {
+            if let Some(why) = fetches().find_map(|f| f.problem.as_ref()) {
+                return problem(KIND.name, why, look);
+            }
+            let loaded = fetches().any(|f| f.value.is_some());
+            return el().children(loaded.then(|| line("No events".into()).opacity(0.6)));
+        }
+        let events = events.into_iter().map(|(event, dot)| {
+            row()
+                .items_center()
+                .gap(h * 0.6)
+                .child(el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot))
+                .child(line(event.title.clone()).truncate().grow(1.0).min_w(0.0))
+                .child(line(when(event, &self.now, self.time_format)).opacity(0.6))
+        });
+        col()
+            .w(look.width.unwrap_or(h * 22.0))
+            .gap(h * 0.55)
+            .children(events)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bad_settings_are_refused() {
+        let try_build = |section: &str| build(section.parse().unwrap()).err();
+        let one = "calendars = [{ link = 'webcal://x.test/a.ics', color = '#f00' }]\n";
+        assert_eq!(try_build(one), None);
+        assert_eq!(
+            try_build(&format!("{one}events = 3\ndays = 9\nhours = 24")),
+            None
+        );
+        assert!(try_build("calendars = []").unwrap().contains("empty"));
+        let file = "calendars = [{ link = 'secret.ics' }]";
+        let error = try_build(file).unwrap();
+        assert!(error.contains("https://") && !error.contains("secret"));
+        for (bad, says) in [
+            ("events = 0", "events"),
+            ("days = 0", "days"),
+            ("hours = 13", "13"),
+        ] {
+            assert!(try_build(&format!("{one}{bad}")).unwrap().contains(says));
+        }
+    }
+
+    #[test]
+    fn times_are_short() {
+        let now: Zoned = "2026-12-24T09:30:00[America/New_York]".parse().unwrap();
+        let say = |start: &str, end: &str, all_day: bool| {
+            let at = |time: &str| format!("2026-{time}:00-05:00").parse().unwrap();
+            let event = Event {
+                title: String::new(),
+                start: at(start),
+                end: at(end),
+                all_day,
+            };
+            when(&event, &now, "%-I:%M %p")
+        };
+        assert_eq!(say("12-24T15:00", "12-24T16:00", false), "Today 3:00 PM");
+        assert_eq!(say("12-25T00:00", "12-26T00:00", true), "Tomorrow");
+        assert_eq!(say("12-27T08:05", "12-27T09:00", false), "Sun 8:05 AM");
+        assert_eq!(say("12-31T00:00", "12-31T23:00", true), "Dec 31");
+        assert_eq!(say("12-24T00:00", "12-25T00:00", true), "Today");
+        assert_eq!(say("12-23T00:00", "12-27T00:00", true), "Until Sat");
+        assert_eq!(say("12-24T09:00", "12-24T10:15", false), "Until 10:15 AM");
+        assert_eq!(say("12-24T09:00", "12-25T10:00", false), "Until Tomorrow");
+    }
+}

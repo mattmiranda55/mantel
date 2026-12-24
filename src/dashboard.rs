@@ -5,7 +5,7 @@ use crate::modules::{Look, Module, Poll, Wake};
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
-    el, text,
+    col, el, text,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -185,7 +185,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 s.stats.meter.borrow_mut().start_once();
             }
             s.tick
-                .set(background(&s.screen).alpha(0.5 + (clock % 1.0) as f32 / 2.0));
+                .set(color(&s.screen.background).alpha(0.5 + (clock % 1.0) as f32 / 2.0));
             tx.wake_after(Duration::ZERO);
         }
         None => {}
@@ -238,8 +238,8 @@ fn on_key(_: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn background(screen: &Screen) -> Color {
-    rune::color::hex(&screen.background).expect("the config was checked")
+fn color(hex: &str) -> Color {
+    rune::color::hex(hex).expect("the config was checked")
 }
 
 fn align(anchor: Anchor) -> Align {
@@ -273,23 +273,48 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let scale = cx.env().scale;
     let modules = s.modules.iter().map(|shown| {
         let at = &shown.entry.place;
+        let font = at
+            .font
+            .as_ref()
+            .or(s.screen.font.as_ref())
+            .map_or(Family::Sans, |name| s.fonts[name]);
+        let edge = if at.card { h * 0.02 } else { 0.0 };
+        let width = at.width.map(|width| width.of(w) - 2.0 * edge);
         let module = shown.module.view(&Look {
             size: at.size.of(h),
             scale,
-            font: at
-                .font
-                .as_ref()
-                .or(s.screen.font.as_ref())
-                .map_or(Family::Sans, |name| s.fonts[name]),
+            font,
+            width,
             align: align(at.anchor),
             screen_w: w,
         });
+        let module = match &at.title {
+            Some(title) => col()
+                .gap(h * 0.012)
+                .child(
+                    text(title.as_str())
+                        .font(TextStyle::new(h * 0.019, 500.0).family(font))
+                        .color(Color::WHITE.alpha(0.6))
+                        .align(align(at.anchor)),
+                )
+                .child(module),
+            None => module,
+        };
+        let module = if at.card {
+            el().padding(edge)
+                .radius(h * 0.017)
+                .fill(color(&s.screen.card))
+                .border(1.0, color(&s.screen.card_border))
+                .child(module)
+        } else {
+            module
+        };
         place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.kind.name)
     });
     let mut page = el()
         .w_full()
         .h_full()
-        .fill(background(&s.screen))
+        .fill(color(&s.screen.background))
         .hit()
         .cursor(Cursor::Hidden)
         .children(modules)

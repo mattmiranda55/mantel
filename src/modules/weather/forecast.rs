@@ -13,14 +13,14 @@ pub struct Source {
     units: &'static str,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Forecast {
     hours: Vec<Period>,
     /// Half days: a day, then its night.
     halves: Vec<Period>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Period {
     start: Timestamp,
     end: Timestamp,
@@ -28,6 +28,8 @@ pub struct Period {
     date: Date,
     pub daytime: bool,
     pub temperature: f64,
+    /// Counts wind and humidity. weather.gov only gives those by the hour.
+    pub feels_like: Option<f64>,
     pub sky: Option<Sky>,
     pub words: String,
 }
@@ -100,17 +102,66 @@ struct RawPeriod {
     end_time: String,
     is_daytime: bool,
     temperature: f64,
+    temperature_unit: String,
+    relative_humidity: Option<Measure>,
+    wind_speed: Option<String>,
     icon: Option<String>,
     short_forecast: String,
 }
 
+#[derive(Deserialize)]
+struct Measure {
+    value: Option<f64>,
+}
+
+/// The National Weather Service's wind chill and heat index, in Fahrenheit and miles an hour.
+fn feels_like(t: f64, humidity: f64, wind: f64) -> f64 {
+    if t <= 50.0 && wind > 3.0 {
+        let w = wind.powf(0.16);
+        return 35.74 + 0.6215 * t - 35.75 * w + 0.4275 * t * w;
+    }
+    let r = humidity;
+    let simple = 0.5 * (t + 61.0 + (t - 68.0) * 1.2 + r * 0.094);
+    if t < 80.0 || (simple + t) / 2.0 < 80.0 {
+        return t;
+    }
+    let index = -42.379 + 2.04901523 * t + 10.14333127 * r
+        - 0.22475541 * t * r
+        - 0.00683783 * t * t
+        - 0.05481717 * r * r
+        + 0.00122874 * t * t * r
+        + 0.00085282 * t * r * r
+        - 0.00000199 * t * t * r * r;
+    if r < 13.0 && t <= 112.0 {
+        index - (13.0 - r) / 4.0 * ((17.0 - (t - 95.0).abs()) / 17.0).sqrt()
+    } else if r > 85.0 && t <= 87.0 {
+        index + (r - 85.0) / 10.0 * (87.0 - t) / 5.0
+    } else {
+        index
+    }
+}
+
 impl RawPeriod {
+    fn feels_like(&self) -> Option<f64> {
+        let humidity = self.relative_humidity.as_ref()?.value?;
+        // Wind reads "15 mph", "5 to 10 mph" or "24 km/h".
+        let words = self.wind_speed.as_ref()?.split(' ');
+        let wind: f64 = words.filter_map(|word| word.parse().ok()).next_back()?;
+        Some(if self.temperature_unit == "C" {
+            let t = self.temperature * 1.8 + 32.0;
+            (feels_like(t, humidity, wind / 1.609344) - 32.0) / 1.8
+        } else {
+            feels_like(self.temperature, humidity, wind)
+        })
+    }
+
     fn read(self) -> Result<Period, jiff::Error> {
         let local: DateTime = self.start_time.parse()?;
         let sky = self.icon.as_deref().and_then(Sky::from_icon);
         if sky.is_none() {
             eprintln!("mantel: [weather] there is no picture for {:?}", self.icon);
         }
+        let feels_like = self.feels_like();
         Ok(Period {
             start: self.start_time.parse()?,
             end: self.end_time.parse()?,
@@ -121,6 +172,7 @@ impl RawPeriod {
             },
             daytime: self.is_daytime,
             temperature: self.temperature,
+            feels_like,
             sky,
             words: self.short_forecast,
         })
@@ -207,7 +259,7 @@ pub mod tests {
     fn period(start: &str, end: &str, day: bool, temperature: i32, icon: &str) -> String {
         format!(
             r#"{{"startTime": "{start}:00-05:00", "endTime": "{end}:00-05:00", "isDaytime": {day},
-            "temperature": {temperature}, "shortForecast": "Rain", "windSpeed": "5 mph",
+            "temperature": {temperature}, "shortForecast": "Rain", "windSpeed": "5 mph", "temperatureUnit": "F",
             "icon": "https://api.weather.gov/icons/land/day/{icon}?size=medium"}}"#
         )
     }
@@ -272,6 +324,24 @@ pub mod tests {
         assert_eq!(now("2026-12-24T03:00"), None);
         let next = forecast.changes_after(at("2026-12-24T02:00"));
         assert_eq!(next, Some(at("2026-12-24T03:00")));
+    }
+
+    #[test]
+    fn wind_and_humidity_change_what_it_feels_like() {
+        let round = |t, humidity, wind| feels_like(t, humidity, wind).round();
+        // From the wind chill and heat index charts on weather.gov.
+        assert_eq!(
+            [round(30.0, 50.0, 10.0), round(0.0, 50.0, 15.0)],
+            [21.0, -19.0]
+        );
+        assert_eq!(
+            [round(90.0, 70.0, 5.0), round(100.0, 40.0, 0.0)],
+            [106.0, 109.0]
+        );
+        assert_eq!(
+            [round(65.0, 90.0, 20.0), round(40.0, 90.0, 2.0)],
+            [65.0, 40.0]
+        );
     }
 
     #[test]

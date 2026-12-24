@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is at an early stage: the modules are a flip clock, the date, weather, news
-headlines and pictures from a bucket. There is no release to install yet.
+headlines, calendars, sports scores and pictures from a bucket. There is no release to install yet.
 
 ```sh
 cargo build --release
@@ -38,6 +38,16 @@ format = "%A, %B %-d"
 `font` sets a TTF or OTF file, under `[screen]` for everything or in one module's section. The path
 starts from the config's folder, or from `~/`.
 
+Any module can also have a box around it and a heading:
+
+```toml
+card = true
+title = "UPCOMING EVENTS"
+width = 590               # or "30%"
+```
+
+`card` and `card_border` under `[screen]` set the colors of the boxes.
+
 ### Weather
 
 ```toml
@@ -51,6 +61,8 @@ longitude = -77.0353
 units = "imperial"        # or "metric"
 current = true            # the weather now
 days = 3                  # 0 to 6
+today = true              # false starts with tomorrow
+layout = "row"            # or "stacked", with a line for each day
 ```
 
 Forecasts come from [weather.gov](https://www.weather.gov), which only covers the United States.
@@ -68,10 +80,55 @@ every = "15s"
 width = "80%"
 lines = 2                 # longer headlines are cut short
 source = true             # which feed a headline is from
+age = true                # how long ago it came out
 ```
 
 RSS and Atom feeds work. It goes through the 20 newest headlines and looks for new ones every 10
-minutes. `weather` and `news` also take a `color`.
+minutes.
+
+### Calendars
+
+```toml
+[calendar]
+x = "50%"
+y = "4%"
+size = "2.1%"             # the height of the letters
+anchor = "top"
+width = "30%"
+events = 5                # the most to show
+days = 365                # how far ahead to look
+hours = 12                # or 24
+calendars = [
+  { link = "webcal://example.com/family.ics", color = "#ff6b6b" },
+  { link = "https://example.com/work.ics" },
+]
+```
+
+This works with the ICS links that iCloud, Google and Outlook give you for a calendar. Anyone with such
+a link can read the calendar, so keep it to yourself. `mantel config export` hides it.
+
+### Sports
+
+```toml
+[sports]
+x = "98%"
+y = "4%"
+size = "6.4%"             # the height of one game
+anchor = "top-right"
+width = "30%"
+teams = ["nba/ny", "nfl/nyg", "ncaab/151"]
+keep = "18h"              # how long a score stays, from the start of the game
+ahead = "168h"            # leaves out games further away than this
+logos = true
+hours = 12                # or 24
+```
+
+Each team shows the game that is on, then its last score, then its next game. The leagues are `nfl`,
+`nba`, `wnba`, `mlb`, `nhl`, `mls`, `epl`, `ncaaf`, `ncaab` and `ncaaw`. After the slash goes the code or
+number in the address of the team's page on espn.com. Scores come from ESPN, which has no official API,
+so they can stop working without notice.
+
+`weather`, `news`, `calendar` and `sports` also take a `color`.
 
 ### Pictures from an R2 or S3 bucket
 

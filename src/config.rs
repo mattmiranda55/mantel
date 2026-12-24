@@ -21,6 +21,9 @@ pub struct Screen {
     pub background: String,
     /// A font file for every module that doesn't set its own.
     pub font: Option<String>,
+    /// The background and edge of the modules that set `card`.
+    pub card: String,
+    pub card_border: String,
     /// Shows frame rate, CPU, memory and temperature, and logs them once a minute.
     pub stats: bool,
 }
@@ -30,6 +33,8 @@ impl Default for Screen {
         Self {
             background: "#000000".into(),
             font: None,
+            card: "#141618".into(),
+            card_border: "#24272b".into(),
             stats: false,
         }
     }
@@ -43,7 +48,7 @@ pub struct Entry {
     pub settings: Table,
 }
 
-/// Where a module goes and its font. Every module's section can have these.
+/// Where a module goes and what is around it. Every module's section can have these.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Place {
@@ -58,9 +63,18 @@ pub struct Place {
     #[serde(default)]
     pub layer: i32,
     pub font: Option<String>,
+    /// Modules that don't need a width are as wide as what they show.
+    pub width: Option<Length>,
+    /// Draws a rounded box behind the module.
+    #[serde(default)]
+    pub card: bool,
+    /// A heading over the module.
+    pub title: Option<String>,
 }
 
-const PLACE_KEYS: [&str; 6] = ["x", "y", "size", "anchor", "layer", "font"];
+const PLACE_KEYS: [&str; 9] = [
+    "x", "y", "size", "anchor", "layer", "font", "width", "card", "title",
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -145,11 +159,14 @@ pub fn parse(text: &str) -> Result<Config, String> {
         Some(table) => section("screen", table)?,
         None => Screen::default(),
     };
-    if rune::color::hex(&screen.background).is_none() {
-        return Err(format!(
-            "[screen] background {:?} is not like \"#000000\"",
-            screen.background
-        ));
+    for (key, color) in [
+        ("background", &screen.background),
+        ("card", &screen.card),
+        ("card_border", &screen.card_border),
+    ] {
+        if rune::color::hex(color).is_none() {
+            return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
+        }
     }
     let modules = take("modules")?.ok_or("there is no [modules] section")?;
     let Modules { enabled } = section("modules", modules)?;

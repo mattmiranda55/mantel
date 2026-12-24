@@ -6,7 +6,6 @@ use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings,
 };
-use crate::config::Length;
 use feeds::{Feeds, Headline};
 use rune::{Color, El, TextStyle, col, el, text};
 use serde::Deserialize;
@@ -27,25 +26,21 @@ struct Settings {
     feeds: Vec<String>,
     #[serde(default = "quarter_minute")]
     every: String,
-    /// How wide headlines can get.
-    #[serde(default = "most")]
-    width: Length,
     /// Headlines that need more lines than this are cut short.
     #[serde(default = "two")]
     lines: usize,
     /// Shows which feed a headline is from.
     #[serde(default = "yes")]
     source: bool,
+    /// Shows how long ago a headline came out.
+    #[serde(default = "yes")]
+    age: bool,
     #[serde(default = "white")]
     color: String,
 }
 
 fn quarter_minute() -> String {
     "15s".into()
-}
-
-fn most() -> Length {
-    Length::Percent(80.0)
 }
 
 fn two() -> usize {
@@ -64,11 +59,13 @@ struct News {
     feeds: Option<Feeds>,
     fetch: Option<Fetch<Vec<Headline>>>,
     every_ms: i64,
-    width: Length,
     lines: usize,
     source: bool,
+    age: bool,
     color: Color,
     shown: Option<Headline>,
+    /// When the one on screen went up, in Unix seconds.
+    shown_at: i64,
     changes_at: i64,
 }
 
@@ -88,11 +85,12 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         feeds: Some(Feeds::new(s.feeds)),
         fetch: None,
         every_ms: every_ms(&s.every)?,
-        width: s.width,
         lines: s.lines,
         source: s.source,
+        age: s.age,
         color: color(&s.color)?,
         shown: None,
+        shown_at: 0,
         changes_at: 0,
     }))
 }
@@ -103,6 +101,18 @@ fn following<'a>(headlines: &'a [Headline], shown: Option<&Headline>) -> Option<
     index
         .and_then(|index| headlines.get(index + 1))
         .or(headlines.first())
+}
+
+fn ago(seconds: i64) -> String {
+    let minutes = seconds.max(0) / 60;
+    let (count, unit) = match minutes {
+        0 => return "now".into(),
+        1..60 => (minutes, "minute"),
+        60..1440 => (minutes / 60, "hour"),
+        _ => (minutes / 1440, "day"),
+    };
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{s} ago")
 }
 
 impl Module for News {
@@ -118,6 +128,7 @@ impl Module for News {
         if let (true, Some(headlines)) = (due, &fetch.value) {
             let next = following(headlines, self.shown.as_ref()).cloned();
             changed |= next != self.shown;
+            self.shown_at = cx.now.timestamp().as_second();
             self.shown = next;
             self.changes_at = next_change(now_ms, self.every_ms);
         }
@@ -144,15 +155,19 @@ impl Module for News {
                 .align(look.align)
                 .w_full()
         };
-        let source = self.source.then(|| {
-            line(&headline.source, look.size * 0.55, 500.0)
+        let source = self.source.then(|| headline.source.clone());
+        let age = headline.published.filter(|_| self.age);
+        let age = age.map(|at| ago(self.shown_at - at));
+        let about: Vec<_> = source.into_iter().chain(age).collect();
+        let about = (!about.is_empty()).then(|| {
+            line(&about.join("  ·  "), look.size * 0.55, 500.0)
                 .truncate()
                 .opacity(0.6)
         });
         col()
-            .w(self.width.of(look.screen_w))
+            .w(look.width.unwrap_or(look.screen_w * 0.8))
             .gap(look.size * 0.15)
-            .children(source)
+            .children(about)
             .child(
                 line(&headline.title, look.size, 500.0)
                     .wrap()
@@ -171,7 +186,7 @@ mod tests {
         let try_build = |section: &str| build(section.parse().unwrap()).err();
         let feed = "feeds = ['https://x.test/rss']\n";
         assert_eq!(try_build(feed), None);
-        let full = format!("{feed}every = '1m'\nwidth = 900\nlines = 1\nsource = false");
+        let full = format!("{feed}every = '1m'\nlines = 1\nsource = false\nage = false");
         assert_eq!(try_build(&full), None);
         assert!(try_build("").unwrap().contains("feeds"));
         assert!(try_build("feeds = []").unwrap().contains("empty"));
@@ -186,6 +201,13 @@ mod tests {
                 .unwrap()
                 .contains("every")
         );
+    }
+
+    #[test]
+    fn ages_are_rounded_down() {
+        assert_eq!([ago(-5), ago(59)], ["now", "now"]);
+        assert_eq!([ago(60), ago(3599)], ["1 minute ago", "59 minutes ago"]);
+        assert_eq!([ago(7200), ago(90_000)], ["2 hours ago", "1 day ago"]);
     }
 
     #[test]
