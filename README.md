@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores and pictures.
+scores, pictures and the output of your own scripts.
 
 ## Install
 
@@ -78,6 +78,19 @@ width = 590               # or "30%"
 ```
 
 `card` and `card_border` under `[screen]` set the colors of the boxes.
+
+To use a module more than once, add a label to its name:
+
+```toml
+[modules]
+enabled = ["weather", "weather.paris"]
+
+[weather.paris]
+x = "3%"
+```
+
+A label can have letters, digits, `-` and `_`. `mantel config export` shows labels, so leave out anything
+private.
 
 ### Clocks
 
@@ -217,6 +230,26 @@ secret_key = "..."
 
 `link` is the S3 API link in the bucket's settings. Use a key that can only read that bucket. For buckets
 outside R2, also set `region`. New pictures appear within an hour.
+
+### Scripts
+
+```toml
+[script.uptime]
+x = "3%"
+y = "95%"
+size = "2.5%"             # the height of the letters
+anchor = "bottom-left"
+command = "uptime -p"
+every = "1m"              # how long to wait before running it again
+timeout = "10s"           # it is stopped if it takes longer
+lines = 1                 # the most lines to show
+width = "30%"             # longer lines are cut short
+color = "#ffffff"
+```
+
+This shows what a command prints. It runs with `sh` in your home folder, so pipes and `~` work. If it
+fails, the screen shows the exit code and the last line of its error output. Programs that it leaves in the
+background are stopped when it ends. `mantel config export` hides the command.
 
 ## Changes and mistakes
 

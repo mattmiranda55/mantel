@@ -137,7 +137,7 @@ impl Module for Weather {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let fetch = self.fetch.get_or_insert_with(|| {
             let get = self.get.take().expect("this only starts once");
-            Fetch::start(KIND.name, cx.waker, EVERY, move |_| get())
+            Fetch::start(cx.name, cx.waker, EVERY, move |_| get())
         });
         self.icons.get_or_insert_with(|| Icons::new(cx.waker));
 
@@ -169,7 +169,7 @@ impl Module for Weather {
             return el();
         };
         let Some(forecast) = value else {
-            return el().children(why.as_ref().map(|why| problem(KIND.name, why, look)));
+            return el().children(why.as_ref().map(|why| problem(look.name, why, look)));
         };
         let now = self.now.timestamp();
         let current = forecast.now(now).filter(|_| self.current);

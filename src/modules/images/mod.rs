@@ -290,13 +290,13 @@ impl Module for Images {
             match self.source.take().expect("this only starts once") {
                 Source::Bucket(bucket) => {
                     let mut first = true;
-                    Fetch::start(KIND.name, cx.waker, BUCKET_EVERY, move |show| {
+                    Fetch::start(cx.name, cx.waker, BUCKET_EVERY, move |show| {
                         copy(&bucket, std::mem::take(&mut first), show)
                     })
                 }
                 Source::Folder(mut folder) => {
                     let mut had = false;
-                    Fetch::start(KIND.name, cx.waker, FOLDER_EVERY, move |show| {
+                    Fetch::start(cx.name, cx.waker, FOLDER_EVERY, move |show| {
                         look(&mut folder, &mut had, show)
                     })
                 }
@@ -325,7 +325,7 @@ impl Module for Images {
         let place = el().size(w, h);
         match (&self.shown, self.why()) {
             (Some(shown), _) => place.pixels_fit(shown.image.pixels(), self.fit),
-            (None, Some(why)) => place.center().child(problem(KIND.name, why, look)),
+            (None, Some(why)) => place.center().child(problem(look.name, why, look)),
             (None, None) => place,
         }
     }

@@ -5,8 +5,8 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. Multiple
-pages are not built yet.
+far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`
+and `script`. Multiple pages are not built yet.
 
 ## Why it exists
 
@@ -29,7 +29,9 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **Everything on screen is a module.** Each has a folder in `src/modules/` and its own section in the
   config. `[modules] enabled` lists the ones that are on, and a section can stay while its module is
   off.
-  - To come: one that shows the output of any script.
+  - A module can be used more than once: `date.paris` in `enabled` goes with `[date.paris]`. A table inside
+    a module's section counts as a labelled section if it is enabled or has `x`, `y` or `size`. If not, it
+    is a setting.
   - Let the user pick which parts of a module to show.
 - **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
@@ -71,12 +73,17 @@ runs on its own thread, wakes the app when something arrives, retries a failure 
 stops when the module is dropped. Keep the fetching in its own file that knows nothing about Rune, as
 `weather/weather_gov.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` shows a
 folder on this machine, or with `link` a bucket, whose pictures it copies to `~/.cache/mantel/images` so
-they show offline.
+they show offline. Pass `cx.name` to `Fetch::start` and `look.name` to `problem`, never `KIND.name`, so
+that messages name the labelled section.
 
 - `ImageCache` goes by path, so `images` evicts each picture after asking for it. Without that, an edited
   file shows its old version.
 - `ImageCache::file_resized` turns photos by their EXIF tag. It refuses pictures over 8192 px on a side or
   about 67 megapixels.
+- `script/run.rs` wraps each command in a small `sh` that kills its own process group when mantel closes its
+  input or dies, because stable Rust can't signal a group. It sends TERM and then KILL, because macOS can
+  miss a process that is just starting.
+- `script` returns failures as values, so that `Fetch` runs it again after `every` and not after a minute.
 - A public R2 link can't list a folder, so `images` needs the S3 API link and a read-only key.
 - Don't change anything big as a minute turns, because it would slow the flip. Use
   `next_change` or `OFFSET_MS`, which wait two seconds past it.
