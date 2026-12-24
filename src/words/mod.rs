@@ -3,10 +3,12 @@
 mod de;
 mod en;
 mod es;
+mod fr;
 
 use de::DE;
 pub use en::EN;
 use es::ES;
+use fr::FR;
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, DateTime, Time};
 
@@ -89,7 +91,7 @@ impl Count {
 }
 
 /// Every language there is.
-pub static LANGUAGES: [&Words; 3] = [&EN, &DE, &ES];
+pub static LANGUAGES: [&Words; 4] = [&EN, &DE, &ES, &FR];
 
 pub fn find(code: &str) -> Result<&'static Words, String> {
     let found = LANGUAGES.iter().find(|words| words.code == code);
