@@ -249,7 +249,7 @@ how the features before them were done.
 - [x] 4.3 README
 
 **5. Small modules**
-- [ ] 5.1 `countdown`
+- [x] 5.1 `countdown`
 - [ ] 5.2 `todo`
 
 **6. Pick the parts of a module**

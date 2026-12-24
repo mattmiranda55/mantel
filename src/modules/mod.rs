@@ -4,6 +4,7 @@
 
 pub mod calendar;
 pub mod clock;
+pub mod countdown;
 pub mod date;
 mod fetch;
 pub mod flip_clock;
@@ -31,6 +32,7 @@ pub const KINDS: &[Kind] = &[
     images::KIND,
     script::KIND,
     home_assistant::KIND,
+    countdown::KIND,
 ];
 
 pub struct Kind {
@@ -47,6 +49,11 @@ pub trait Module {
     fn poll(&mut self, cx: &mut Poll) -> Update;
 
     fn view(&self, look: &Look) -> El;
+
+    /// Whether it has nothing to say right now, so that its card and title go too.
+    fn is_empty(&self) -> bool {
+        false
+    }
 
     /// Called when the module goes off the screen, because its page turned.
     fn hide(&mut self) {}

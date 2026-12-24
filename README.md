@@ -304,6 +304,24 @@ This shows what a command prints. It runs with `sh` in your home folder, so pipe
 fails, the screen shows the exit code and the last line of its error output. Programs that it leaves in the
 background are stopped when it ends. `mantel config export` hides the command.
 
+### Countdowns
+
+```toml
+[countdown]
+x = "50%"
+y = "80%"
+size = "3%"               # the height of the letters
+anchor = "center"
+to = "2027-07-04"         # or with a time, as in "2027-07-04 18:00"
+name = "Summer vacation"
+yearly = false            # true starts over each year, for birthdays
+color = "#ffffff"
+```
+
+It says "12 days until Summer vacation", and "Summer vacation is today" on the day. With a time it counts
+hours and minutes on the last day. Afterwards it shows nothing. For more than one, add labels, as in
+`[countdown.birthday]`. `mantel config export` hides the name.
+
 ### Home Assistant
 
 ```toml

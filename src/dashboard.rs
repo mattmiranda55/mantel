@@ -383,7 +383,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
     let scale = cx.env().scale;
     s.window.set(Some([w, h, scale]));
-    let on = s.modules.iter().filter(|shown| shown.on == Some(true));
+    let on = |shown: &&Shown| shown.on == Some(true) && !shown.module.is_empty();
+    let on = s.modules.iter().filter(on);
     let modules = on.map(|shown| {
         let at = &shown.entry.place;
         let look = look(&shown.entry, &s.screen, &s.fonts, [w, h, scale]);
