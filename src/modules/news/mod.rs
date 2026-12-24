@@ -119,7 +119,7 @@ impl Module for News {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let fetch = self.fetch.get_or_insert_with(|| {
             let feeds = self.feeds.take().expect("this only starts once");
-            Fetch::start(KIND.name, cx.waker, LOOK_AGAIN, move |_| feeds.fetch())
+            Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| feeds.fetch())
         });
         let heard = fetch.listen();
         let now_ms = cx.now.timestamp().as_millisecond();
@@ -146,7 +146,7 @@ impl Module for News {
     fn view(&self, look: &Look) -> El {
         let Some(headline) = &self.shown else {
             let why = self.fetch.as_ref().and_then(|f| f.problem.as_ref());
-            return el().children(why.map(|why| problem(KIND.name, why, look)));
+            return el().children(why.map(|why| problem(look.name, why, look)));
         };
         let line = |what: &str, size: f32, weight: f32| {
             text(what)

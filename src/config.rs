@@ -42,6 +42,8 @@ impl Default for Screen {
 
 /// An enabled module.
 pub struct Entry {
+    /// What `enabled` calls it, like "date" or "date.paris".
+    pub name: String,
     pub kind: &'static Kind,
     pub place: Place,
     /// Its section without the settings in `Place`.
@@ -137,6 +139,56 @@ fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
 }
 
+/// Finds the kind in "date" or "date.paris".
+fn enabled_kind(name: &str) -> Result<&'static Kind, String> {
+    let (kind_name, label) = match name.split_once('.') {
+        Some((kind_name, label)) => (kind_name, Some(label)),
+        None => (name, None),
+    };
+    let kind = kind(kind_name).ok_or(format!(
+        "[modules] there is no module called {kind_name:?}. The modules are: {}",
+        known()
+    ))?;
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if label.is_some_and(|label| label.is_empty() || !label.chars().all(allowed)) {
+        return Err(format!(
+            "[modules] {name:?} needs a label after the dot, made of letters, digits, - and _"
+        ));
+    }
+    Ok(kind)
+}
+
+/// Takes the labelled sections out of the plain ones, because TOML puts `[date.paris]` inside
+/// `[date]`. A table that is not enabled and has no place on the screen stays, as a setting.
+fn take_labelled(file: &mut Table, enabled: &[String]) -> Table {
+    let mut labelled = Table::new();
+    for kind in KINDS {
+        let Some(Value::Table(plain)) = file.get_mut(kind.name) else {
+            continue;
+        };
+        let (sections, settings): (Table, Table) =
+            std::mem::take(plain)
+                .into_iter()
+                .partition(|(label, value)| {
+                    let name = format!("{}.{label}", kind.name);
+                    value.as_table().is_some_and(|table| {
+                        enabled.contains(&name)
+                            || ["x", "y", "size"]
+                                .iter()
+                                .any(|key| table.contains_key(*key))
+                    })
+                });
+        *plain = settings;
+        if plain.is_empty() && !sections.is_empty() {
+            file.remove(kind.name);
+        }
+        for (label, section) in sections {
+            labelled.insert(format!("{}.{label}", kind.name), section);
+        }
+    }
+    labelled
+}
+
 fn known() -> String {
     KINDS.iter().map(|k| k.name).collect::<Vec<_>>().join(", ")
 }
@@ -147,15 +199,17 @@ fn section<T: serde::de::DeserializeOwned>(name: &str, table: Table) -> Result<T
         .map_err(|e: toml::de::Error| format!("[{name}] {}", e.message()))
 }
 
-pub fn parse(text: &str) -> Result<Config, String> {
-    let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-    let mut take = |name: &str| match file.remove(name) {
+fn take(file: &mut Table, name: &str) -> Result<Option<Table>, String> {
+    match file.remove(name) {
         None => Ok(None),
         Some(Value::Table(table)) => Ok(Some(table)),
         Some(_) => Err(format!("{name} has to be a section: [{name}]")),
-    };
+    }
+}
 
-    let screen: Screen = match take("screen")? {
+pub fn parse(text: &str) -> Result<Config, String> {
+    let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let screen: Screen = match take(&mut file, "screen")? {
         Some(table) => section("screen", table)?,
         None => Screen::default(),
     };
@@ -168,25 +222,30 @@ pub fn parse(text: &str) -> Result<Config, String> {
             return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
         }
     }
-    let modules = take("modules")?.ok_or("there is no [modules] section")?;
+    let modules = take(&mut file, "modules")?.ok_or("there is no [modules] section")?;
     let Modules { enabled } = section("modules", modules)?;
+
+    let mut labelled = take_labelled(&mut file, &enabled);
 
     let mut entries: Vec<Entry> = Vec::new();
     for name in &enabled {
-        let kind = kind(name).ok_or(format!(
-            "[modules] there is no module called {name:?}. The modules are: {}",
-            known()
-        ))?;
-        if entries.iter().any(|entry| entry.kind.name == kind.name) {
+        let kind = enabled_kind(name)?;
+        if entries.iter().any(|entry| entry.name == *name) {
             return Err(format!("[modules] {name:?} is enabled twice"));
         }
+        let from = if name.contains('.') {
+            &mut labelled
+        } else {
+            &mut file
+        };
         let mut settings =
-            take(name)?.ok_or(format!("{name:?} is enabled but has no [{name}] section"))?;
+            take(from, name)?.ok_or(format!("{name:?} is enabled but has no [{name}] section"))?;
         let place = PLACE_KEYS
             .iter()
             .filter_map(|key| settings.remove_entry(*key))
             .collect();
         entries.push(Entry {
+            name: name.clone(),
             kind,
             place: section(name, place)?,
             settings,
@@ -227,7 +286,10 @@ impl Config {
     pub fn fonts(&self, path: &Path) -> Result<Vec<Font>, String> {
         let mut fonts: Vec<Font> = Vec::new();
         let screen = ("screen", &self.screen.font);
-        let modules = self.modules.iter().map(|m| (m.kind.name, &m.place.font));
+        let modules = self
+            .modules
+            .iter()
+            .map(|m| (m.name.as_str(), &m.place.font));
         for (section, name) in std::iter::once(screen).chain(modules) {
             let Some(name) = name else { continue };
             if fonts.iter().any(|font| font.name == *name) {
@@ -267,7 +329,7 @@ fn is_font(bytes: &[u8]) -> bool {
 
 impl Entry {
     pub fn build(&self) -> Result<Box<dyn crate::modules::Module>, String> {
-        (self.kind.build)(self.settings.clone()).map_err(|e| format!("[{}] {e}", self.kind.name))
+        (self.kind.build)(self.settings.clone()).map_err(|e| format!("[{}] {e}", self.name))
     }
 }
 
@@ -358,6 +420,73 @@ mod tests {
     }
 
     #[test]
+    fn a_module_can_be_used_more_than_once() {
+        let text = "[modules]\nenabled = ['date.paris', 'date', 'date.format']\n\
+            [date.paris]\nx = 1\ny = 1\nsize = 1\nformat = '%A'\n\
+            [date]\nx = 2\ny = 2\nsize = 2\ncolor = '#fff'\n\
+            [date.format]\nx = 3\ny = 3\nsize = 3\n\
+            [date.off]\nx = 4";
+        let config = check(text, Path::new("mantel.toml")).unwrap();
+        let entries = config.modules.iter().map(|m| {
+            let settings: Vec<_> = m.settings.keys().map(String::as_str).collect();
+            (m.name.as_str(), m.kind.name, m.place.x, settings)
+        });
+        assert_eq!(
+            entries.collect::<Vec<_>>(),
+            [
+                ("date.paris", "date", Length::Px(1.0), vec!["format"]),
+                ("date", "date", Length::Px(2.0), vec!["color"]),
+                ("date.format", "date", Length::Px(3.0), vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn mistakes_in_labelled_sections_are_named() {
+        let says = |text: &str, says: &str| {
+            let error = error(text);
+            assert!(error.contains(says), "{error}");
+        };
+        let on = "[modules]\nenabled = ['date.a']\n";
+        says(on, "no [date.a] section");
+        says(&format!("{on}{DATE}"), "no [date.a] section");
+        says(&format!("{on}{DATE}a = 'text'"), "no [date.a] section");
+        says(
+            &format!("{on}[date.a]\ny = 1"),
+            "[date.a] missing field `x`",
+        );
+        let section = "[date.a]\nx = 1\ny = 1\nsize = 1\n";
+        says(
+            &format!("{on}{section}colour = 1"),
+            "[date.a] unknown field",
+        );
+        says(
+            &format!("{on}{section}[date.a.b]\nx = 1"),
+            "[date.a] unknown field `b`",
+        );
+        says(&format!("{on}{section}[wether.a]\nx = 1"), "\"wether\"");
+        let plain = "[modules]\nenabled = ['date']\n";
+        says(&format!("{plain}{section}"), "no [date] section");
+        says(
+            &format!("{plain}{DATE}[date.colour]\nred = 1"),
+            "[date] unknown field `colour`",
+        );
+        says(
+            &format!("{plain}{DATE}[date.format]\na = 1"),
+            "[date] invalid type",
+        );
+        for (name, why) in [
+            ("dat.a", "called \"dat\""),
+            ("date.", "label"),
+            ("date.a.b", "label"),
+            ("date.a b", "label"),
+            ("date.a', 'date.a", "twice"),
+        ] {
+            says(&format!("[modules]\nenabled = ['{name}']\n{section}"), why);
+        }
+    }
+
+    #[test]
     fn fonts_are_found_next_to_the_config() {
         let folder = std::env::temp_dir().join(format!("mantel-font-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -374,6 +503,30 @@ mod tests {
         assert!(with("b.ttf").err().unwrap().contains("[date]"));
         assert!(with("c.ttf").err().unwrap().contains("cannot read"));
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn export_hides_what_is_private_in_labelled_sections() {
+        let place = "x = 1\ny = 1\nsize = 1\n";
+        for enabled in ["", "'weather', 'weather.a', 'images.a'"] {
+            let text = format!(
+                "[modules]\nenabled = [{enabled}]\n\
+                [weather]\n{place}latitude = 11.5\nlongitude = 22.5\n\
+                [weather.a]\n{place}latitude = 33.5\nlongitude = 44.5\nunits = 'metric'\n\
+                [images.a]\n{place}key_id = 'secret1'\nsecret_key = 'secret2'\n\
+                link = 'https://secret3.test/b'\n\
+                [images.unplaced]\nkey_id = 'secret4'"
+            );
+            let shown = export(&text).unwrap();
+            for private in ["11.5", "22.5", "33.5", "44.5", "secret"] {
+                assert!(
+                    !shown.replace("secret_key", "").contains(private),
+                    "{shown}"
+                );
+            }
+            assert_eq!(shown.matches(HIDDEN).count(), 8, "{shown}");
+            assert!(shown.contains("[weather.a]") && shown.contains("metric"));
+        }
     }
 
     #[test]

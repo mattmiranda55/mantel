@@ -169,7 +169,7 @@ impl Module for Events {
         for calendar in &mut self.calendars {
             let fetch = calendar.fetch.get_or_insert_with(|| {
                 let source = calendar.source.take().expect("this only starts once");
-                Fetch::start(KIND.name, cx.waker, LOOK_AGAIN, move |_| source.fetch())
+                Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| source.fetch())
             });
             heard |= fetch.listen();
         }
@@ -208,7 +208,7 @@ impl Module for Events {
         let fetches = || self.calendars.iter().flat_map(|c| &c.fetch);
         if events.is_empty() {
             if let Some(why) = fetches().find_map(|f| f.problem.as_ref()) {
-                return problem(KIND.name, why, look);
+                return problem(look.name, why, look);
             }
             let loaded = fetches().any(|f| f.value.is_some());
             return el().children(loaded.then(|| line("No events".into()).opacity(0.6)));

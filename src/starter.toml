@@ -2,6 +2,7 @@
 
 [modules]
 enabled = ["clock", "date"]
+# To use a module twice, give the second one a label: "date.short" goes with a section [date.short]
 
 # Every module can have these, and needs the first three:
 #   x, y     where it goes, in pixels or as part of the screen: 200 or "50%"

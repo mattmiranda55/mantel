@@ -118,9 +118,8 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
     }
 
     // A module whose settings are the same keeps running, even if it moves.
-    let same = |old: &Shown, new: &Entry| {
-        old.entry.kind.name == new.kind.name && old.entry.settings == new.settings
-    };
+    let same =
+        |old: &Shown, new: &Entry| old.entry.name == new.name && old.entry.settings == new.settings;
     let mut built = Vec::new();
     for entry in config.modules {
         let running = s.modules.iter().any(|old| same(old, &entry));
@@ -163,6 +162,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut wake = loaded.then_some(Wake::At(settled));
     for shown in &mut s.modules {
         let update = shown.module.poll(&mut Poll {
+            name: &shown.entry.name,
             now: &now,
             clock,
             tx,
@@ -281,6 +281,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let edge = if at.card { h * 0.02 } else { 0.0 };
         let width = at.width.map(|width| width.of(w) - 2.0 * edge);
         let module = shown.module.view(&Look {
+            name: &shown.entry.name,
             size: at.size.of(h),
             scale,
             font,
@@ -309,7 +310,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         } else {
             module
         };
-        place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.kind.name)
+        place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.name.as_str())
     });
     let mut page = el()
         .w_full()
@@ -468,5 +469,23 @@ mod tests {
         );
         assert!(std::ptr::addr_eq(before, address(&s)));
         assert_eq!(s.modules[0].entry.place.x.of(0.0), 500.0);
+    }
+
+    #[test]
+    fn editing_a_labelled_module_restarts_only_that_one() {
+        let mut s = state();
+        let two = |color: &str| {
+            let place = "x = 1\ny = 1\nsize = 9";
+            Ok(format!(
+                "[modules]\nenabled = ['date.a', 'date.b']\n\
+                [date.a]\n{place}\n[date.b]\n{place}\ncolor = '{color}'"
+            ))
+        };
+        load(&mut s, &two("#fff"), &mut Tx::default());
+        let before: Vec<*const dyn Module> = s.modules.iter().map(|m| &*m.module as _).collect();
+        load(&mut s, &two("#000"), &mut Tx::default());
+        assert_eq!(s.error, None);
+        assert!(std::ptr::addr_eq(before[0], &*s.modules[0].module));
+        assert!(!std::ptr::addr_eq(before[1], &*s.modules[1].module));
     }
 }

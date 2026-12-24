@@ -46,7 +46,9 @@ pub trait Module {
 }
 
 /// How to draw a module.
-pub struct Look {
+pub struct Look<'a> {
+    /// What the config calls the module, like "date" or "date.paris".
+    pub name: &'a str,
     /// Height in points.
     pub size: f32,
     /// Pixels to a point on this display.
@@ -60,6 +62,8 @@ pub struct Look {
 }
 
 pub struct Poll<'a> {
+    /// What the config calls the module, like "date" or "date.paris".
+    pub name: &'a str,
     pub now: &'a jiff::ZonedDateTime,
     /// Seconds on Rune's clock, for animations.
     pub clock: f64,

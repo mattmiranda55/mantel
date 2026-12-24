@@ -115,7 +115,7 @@ impl Module for Sports {
         for shown in &mut self.teams {
             let fetch = shown.fetch.get_or_insert_with(|| {
                 let mut team = shown.team.take().expect("this only starts once");
-                Fetch::start(KIND.name, cx.waker, EVERY, move |_| team.fetch())
+                Fetch::start(cx.name, cx.waker, EVERY, move |_| team.fetch())
             });
             heard |= fetch.listen();
         }
@@ -143,7 +143,7 @@ impl Module for Sports {
         }
         if games.is_empty() {
             if let Some(why) = fetches().find_map(|f| f.problem.as_ref()) {
-                return problem(KIND.name, why, look);
+                return problem(look.name, why, look);
             }
             let loaded = !self.teams.is_empty() && fetches().all(|f| f.value.is_some());
             let none = || {

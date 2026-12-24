@@ -12,7 +12,7 @@ pub struct Fetch<T> {
     pub value: Option<T>,
     /// Why the last try failed. `value` is still the one from before.
     pub problem: Option<String>,
-    name: &'static str,
+    name: String,
     news: Receiver<Result<T, String>>,
     _stop: Sender<()>,
 }
@@ -21,7 +21,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
     /// Runs `fetch` now, then again after `every`, or sooner if it failed. `fetch` can also show a
     /// value before it is done.
     pub fn start(
-        name: &'static str,
+        name: &str,
         waker: &Waker,
         every: Duration,
         mut fetch: impl FnMut(&dyn Fn(T)) -> Result<T, String> + Send + 'static,
@@ -47,7 +47,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
         Self {
             value: None,
             problem: None,
-            name,
+            name: name.to_owned(),
             news,
             _stop: stop,
         }
