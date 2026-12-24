@@ -193,12 +193,18 @@ fn clock_format(hours: u8) -> Result<&'static str, String> {
 
 /// Names a day from today on, like "Today", "Fri" or "Jan 5".
 fn day_name(date: Date, today: Date, words: &Words) -> String {
-    let week = today.saturating_add(7.days());
     if date == today {
         words.today.into()
     } else if date == today.saturating_add(1.day()) {
         words.tomorrow.into()
-    } else if today < date && date < week {
+    } else {
+        short_day(date, today, words)
+    }
+}
+
+/// Names a day like "Fri" if it is in the next week, or else like "Jan 5".
+fn short_day(date: Date, today: Date, words: &Words) -> String {
+    if today < date && date < today.saturating_add(7.days()) {
         words.weekday(date).into()
     } else {
         words.short_date(date)

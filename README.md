@@ -187,18 +187,22 @@ units = "imperial"        # or "metric"
 current = true            # the weather now
 days = 3                  # 0 to 6
 hours = 0                 # how many of the next hours to show, up to 12
-clock = 12                # or 24, for those hours
+clock = 12                # or 24
 today = true              # false starts with tomorrow
 feels_like = true         # what it feels like, if that differs
 words = true              # "Partly cloudy"
 icons = true
 lows = true               # the low of each day's night
 rain = false              # the chance of rain or snow, from 10%
+warnings = false          # such as "Winter Storm Warning until Fri 6 PM", with weather.gov
 layout = "row"            # or "stacked", with a line for each day
 ```
 
 Forecasts come from [weather.gov](https://www.weather.gov), which only covers the United States. For
 anywhere else, set `source = "open-meteo"`. Neither needs a key.
+
+It looks for warnings every 5 minutes and shows the two most severe. For a line that only shows while there
+is a warning, use a section of its own with `current = false`, `days = 0` and `warnings = true`.
 
 [Weather data by Open-Meteo.com](https://open-meteo.com/), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mantel rounds the numbers and works out each

@@ -3,11 +3,13 @@
 mod forecast;
 mod icons;
 mod open_meteo;
+mod warnings;
 mod weather_gov;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, twelve, white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, short_day, twelve,
+    white, yes,
 };
 use crate::words::{Words, fill};
 use forecast::{Day, Description, Forecast, Period, Units};
@@ -18,6 +20,7 @@ use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
+use warnings::{Severity, Warning};
 
 pub const KIND: Kind = Kind {
     name: "weather",
@@ -26,6 +29,7 @@ pub const KIND: Kind = Kind {
 };
 
 const EVERY: Duration = Duration::from_secs(600);
+const WARNINGS_EVERY: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +69,9 @@ struct Settings {
     /// Shows the chance of rain or snow.
     #[serde(default)]
     rain: bool,
+    /// Shows what the weather service warns about.
+    #[serde(default)]
+    warnings: bool,
     #[serde(default)]
     layout: Layout,
     #[serde(default = "white")]
@@ -99,13 +106,17 @@ type Get = Box<dyn Fn(&str) -> Result<Forecast, String> + Send>;
 struct Weather {
     get: Option<Get>,
     fetch: Option<Fetch<Forecast>>,
+    /// Only if warnings are on.
+    get_warnings: Option<warnings::Source>,
+    warnings: Option<Fetch<Vec<Warning>>>,
     icons: Option<Icons>,
     settings: Settings,
     /// Whose data it is, for a source whose license asks to say so on screen.
     credit: Option<&'static str>,
     color: Color,
-    /// How to write an hour.
+    /// How to write a full hour, and any other time.
     hour: &'static str,
+    minute: &'static str,
     now: ZonedDateTime,
     /// When the forecast on screen has to move on to the next hour or day.
     changes_at: Option<i64>,
@@ -122,13 +133,16 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if s.hours > 12 {
         return Err(format!("hours is {}, but can't be more than 12", s.hours));
     }
-    let hour = match s.clock {
-        12 => "%-I %p",
-        24 => "%H:%M",
+    let (hour, minute) = match s.clock {
+        12 => ("%-I %p", "%-I:%M %p"),
+        24 => ("%H:%M", "%H:%M"),
         clock => return Err(format!("clock is {clock}, but can only be 12 or 24")),
     };
-    if !s.current && s.days == 0 && s.hours == 0 {
+    if !s.current && s.days == 0 && s.hours == 0 && !s.warnings {
         return Err("there is nothing to show with current off and days and hours at 0".into());
+    }
+    if s.warnings && matches!(s.source, Source::OpenMeteo) {
+        return Err("warnings only works with weather.gov, in the United States".into());
     }
     let (get, credit): (Get, _) = match s.source {
         Source::WeatherGov => {
@@ -146,9 +160,14 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Weather {
         get: Some(get),
         fetch: None,
+        get_warnings: s
+            .warnings
+            .then(|| warnings::Source::new(s.latitude, s.longitude)),
+        warnings: None,
         icons: None,
         color: color(&s.color)?,
         hour,
+        minute,
         settings: s,
         credit,
         now: ZonedDateTime::default(),
@@ -165,16 +184,22 @@ impl Module for Weather {
         });
         self.icons.get_or_insert_with(|| Icons::new(cx.waker));
 
+        if let Some(source) = self.get_warnings.take() {
+            let get = move |_: &dyn Fn(_)| source.fetch();
+            self.warnings = Some(Fetch::start(cx.name, cx.waker, WARNINGS_EVERY, get));
+        }
+
         let now = cx.now.timestamp();
-        let heard = fetch.listen();
+        let warned = self.warnings.as_mut().is_some_and(Fetch::listen);
+        let heard = fetch.listen() || warned;
         let due = self.changes_at.is_some_and(|at| at <= now.as_millisecond());
         if heard || due {
             self.now = cx.now.clone();
-            self.changes_at = fetch
-                .value
-                .as_ref()
-                .and_then(|forecast| forecast.changes_after(now))
-                .map(|at| at.as_millisecond() + OFFSET_MS);
+            let forecast = fetch.value.as_ref();
+            let moves_on = forecast.and_then(|forecast| forecast.changes_after(now));
+            let ends = self.active().map(|warning| warning.until);
+            let next = moves_on.into_iter().chain(ends).min();
+            self.changes_at = next.map(|at| at.as_millisecond() + OFFSET_MS);
         }
         Update {
             changed: heard || due,
@@ -211,6 +236,7 @@ impl Module for Weather {
             return col()
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
+                .children(self.warnings(forecast, today, look))
                 .children(current.map(|period| self.current(period, look)))
                 .children(self.hours(forecast, now, look))
                 .children(days.map(|day| self.day_line(&day, today, look)))
@@ -224,13 +250,66 @@ impl Module for Weather {
             .children(days.map(|day| self.day(&day, today, look)));
         col()
             .gap(look.size * 0.04)
+            .children(self.warnings(forecast, today, look))
             .child(line)
             .children(hours)
             .children(credit)
     }
+
+    fn is_empty(&self) -> bool {
+        let s = &self.settings;
+        let only_warnings = !s.current && s.days == 0 && s.hours == 0;
+        let loaded = |fetch: &Fetch<_>| fetch.value.is_some();
+        only_warnings
+            && self.warnings.as_ref().is_some_and(loaded)
+            && self.active().next().is_none()
+    }
 }
 
 impl Weather {
+    /// The warnings that aren't over.
+    fn active(&self) -> impl Iterator<Item = &Warning> {
+        let warnings = self
+            .warnings
+            .iter()
+            .flat_map(|fetch| &fetch.value)
+            .flatten();
+        warnings.filter(|warning| warning.until > self.now.timestamp())
+    }
+
+    /// The two most severe warnings and how many more there are.
+    fn warnings(&self, forecast: &Forecast, today: Date, look: &Look) -> Option<El> {
+        let fetch = self.warnings.as_ref()?;
+        if let (None, Some(why)) = (&fetch.value, &fetch.problem) {
+            return Some(problem(look.name, why, look));
+        }
+        let line = |what: String| {
+            self.text(what, look.size * 0.19, 600.0, look)
+                .wrap()
+                .max_lines(2)
+        };
+        let warnings = self.active().take(2).map(|warning| {
+            let until = warning.until.to_zoned_datetime(forecast.zone.clone());
+            let full = until.minute() == 0;
+            let mut time = look
+                .words
+                .time(if full { self.hour } else { self.minute }, &until);
+            if until.date() != today {
+                time = format!("{} {time}", short_day(until.date(), today, look.words));
+            }
+            let color = match warning.severity {
+                Severity::Extreme | Severity::Severe => 0xff6b6b,
+                _ => 0xffc04d,
+            };
+            let what = look.words.warning.replace("{time}", &time);
+            line(what.replace("{name}", &warning.event)).color(Color::srgb(color))
+        });
+        let warnings: Vec<_> = warnings.collect();
+        let more = self.active().count() - warnings.len();
+        let more = (more > 0).then(|| line(fill(look.words.more, &more.to_string())).opacity(0.7));
+        (!warnings.is_empty()).then(|| col().children(warnings).children(more))
+    }
+
     fn icon(&self, period: &Period, side: f32, look: &Look) -> Option<El> {
         let icons = self.icons.as_ref().expect("the first poll makes them");
         let place = el().size(side, side);
@@ -383,7 +462,7 @@ mod tests {
         assert_eq!(try_build(here), None);
         let full = format!(
             "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'\n\
-             feels_like = false\nwords = false\nicons = false\nlows = false\nrain = true\nhours = 12\nclock = 24"
+             feels_like = false\nwords = false\nicons = false\nlows = false\nrain = true\nhours = 12\nclock = 24\nwarnings = true"
         );
         assert_eq!(try_build(&full), None);
         for source in ["weather.gov", "open-meteo"] {
@@ -400,6 +479,10 @@ mod tests {
             ("days = 0\ncurrent = false", "nothing to show"),
             ("hours = 13", "more than 12"),
             ("clock = 6", "12 or 24"),
+            (
+                "warnings = true\nsource = 'open-meteo'",
+                "only works with weather.gov",
+            ),
             ("units = 'kelvin'", "kelvin"),
             ("source = 'almanac'", "open-meteo"),
             ("color = 'blue'", "blue"),

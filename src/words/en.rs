@@ -46,6 +46,7 @@ pub static EN: Words = Words {
     days_ago: Count("{} day ago", "{} days ago"),
 
     feels_like: "Feels like {}",
+    warning: "{name} until {time}",
     weather: [
         (0, "Clear"),
         (1, "Mostly clear"),

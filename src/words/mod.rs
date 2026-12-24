@@ -47,6 +47,8 @@ pub struct Words {
     pub days_ago: Count,
 
     pub feels_like: &'static str,
+    /// With `{name}` and `{time}`.
+    pub warning: &'static str,
     /// By the code that Open-Meteo sends.
     pub weather: [(u16, &'static str); 29],
     pub weather_code: &'static str,
@@ -233,6 +235,7 @@ mod tests {
             }
             for slot in ["{time}", "{name}"] {
                 assert_eq!(words.time_until.matches(slot).count(), 1);
+                assert_eq!(words.warning.matches(slot).count(), 1);
             }
         }
     }
