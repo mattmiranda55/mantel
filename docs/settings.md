@@ -52,6 +52,7 @@ language = "de"
 | `card` | `"#141618"` | The color of the boxes that `card = true` draws. |
 | `card_border` | `"#24272b"` | The color of their edges. |
 | `language` | `"en"` | The language of the screen: `"en"`, `"de"`, `"es"`, `"fr"`, `"it"`, `"nl"` or `"pt"`. Commands and messages stay in English. |
+| `touch` | `true` | Whether [touch](../README.md#touch) works. A mouse counts too. |
 | `stats` | `false` | Shows frames per second, CPU, memory and temperature in a corner, and logs them about once a minute. `fps` needs a `flip-clock`. |
 
 ## pages

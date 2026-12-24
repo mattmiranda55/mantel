@@ -147,6 +147,12 @@ impl Module for News {
         }
     }
 
+    /// Goes on to the next headline.
+    fn tap(&mut self) -> bool {
+        self.changes_at = 0;
+        self.shown.is_some()
+    }
+
     /// If every headline is hidden.
     fn is_empty(&self) -> bool {
         let fetch = self.fetch.as_ref();

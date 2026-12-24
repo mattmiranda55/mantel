@@ -33,6 +33,7 @@ background = "#000000"
 card = "#141618"          # the color of the boxes that `card = true` draws
 card_border = "#24272b"
 language = "en"           # or "de", "es", "fr", "it", "nl", "pt"
+touch = true              # swipe to turn the page, tap for the next picture or headline
 stats = false             # true shows frames per second, CPU, memory and temperature
 # font = "~/fonts/Some-Font.ttf"
 

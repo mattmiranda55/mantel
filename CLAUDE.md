@@ -48,6 +48,9 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   another page. `Times` in `src/hours.rs` is that, and pages have the same settings.
 - **Orders:** `src/control.rs` takes those of `mantel page` and others on `$XDG_RUNTIME_DIR/mantel.sock`, never on the
   network. `obey` in `src/dashboard.rs` carries them out, but not while the clock flips.
+- **Touch:** `view` puts a press handler on every module and a swipe recognizer on the page. They only leave a
+  `Touch` for the next poll, where `feel` in `src/dashboard.rs` acts on it. It waits only if a flip clock on the screen is flipping.
+  A module hears of a tap in `tap`. Tests touch with Rune's `Runtime`.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with
   `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
   `Watch` also keeps what `mantel screen` asked for. Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.

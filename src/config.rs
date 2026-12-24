@@ -53,6 +53,8 @@ pub struct Screen {
     pub card: String,
     pub card_border: String,
     pub language: String,
+    /// Whether a finger or a mouse can turn the page and tap modules.
+    pub touch: bool,
     /// Shows frame rate, CPU, memory and temperature, and logs them once a minute.
     pub stats: bool,
 }
@@ -65,6 +67,7 @@ impl Default for Screen {
             card: "#141618".into(),
             card_border: "#24272b".into(),
             language: "en".into(),
+            touch: true,
             stats: false,
         }
     }

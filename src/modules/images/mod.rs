@@ -318,6 +318,12 @@ impl Module for Images {
         }
     }
 
+    /// Goes on to the next picture, once it is ready.
+    fn tap(&mut self) -> bool {
+        self.changes_at = 0;
+        self.shown.is_some()
+    }
+
     fn view(&self, look: &Look) -> El {
         let (w, h) = (look.size * self.shape, look.size);
         self.wanted.set(Some([w, h, look.scale]));

@@ -83,6 +83,11 @@ pub trait Module {
     /// Takes a question from `mantel ask`. Only the assistant gets one.
     fn ask(&mut self, _question: &str) {}
 
+    /// Called when a finger taps the module. Returns whether that did anything.
+    fn tap(&mut self) -> bool {
+        false
+    }
+
     /// Called when the module goes off the screen, because its page turned.
     fn hide(&mut self) {}
 

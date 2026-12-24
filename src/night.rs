@@ -19,9 +19,14 @@ pub struct Watch {
     by_clock: Light,
     /// Whether somebody turned the screen on or off. It counts until the night next starts or ends.
     pub by_hand: Option<bool>,
+    /// Until when a touch keeps the screen on, in Unix milliseconds.
+    woken_until: Option<i64>,
     /// In Unix milliseconds.
-    pub changes_at: Option<i64>,
+    changes_at: Option<i64>,
 }
+
+/// How long a touch keeps the screen on.
+const AWAKE_MS: i64 = 60_000;
 
 impl Watch {
     /// Takes over the night of a new config.
@@ -33,10 +38,30 @@ impl Watch {
     /// Looks at the clock again, because the time jumped.
     pub fn look_again(&mut self, now: &ZonedDateTime) {
         self.changes_at = Some(i64::MIN);
+        self.woken_until = None;
         self.look_if_due(now);
     }
 
+    /// Turns the screen on for a minute, because somebody touched it.
+    pub fn wake(&mut self, now: &ZonedDateTime) {
+        self.woken_until = Some(calm(now.timestamp().as_millisecond() + AWAKE_MS));
+    }
+
+    /// Turns the screen on or off, or leaves it to the clock.
+    pub fn switch(&mut self, on: Option<bool>) {
+        self.by_hand = on;
+        self.woken_until = None;
+    }
+
+    /// When to look at the clock next, in Unix milliseconds.
+    pub fn next_look(&self) -> Option<i64> {
+        self.changes_at.into_iter().chain(self.woken_until).min()
+    }
+
     pub fn light(&self) -> Light {
+        if self.woken_until.is_some() {
+            return Light::On;
+        }
         match self.by_hand {
             Some(true) => Light::On,
             Some(false) => Light::Off,
@@ -48,6 +73,7 @@ impl Watch {
     pub fn look_if_due(&mut self, now: &ZonedDateTime) {
         let now_ms = now.timestamp().as_millisecond();
         let before = self.by_clock;
+        self.woken_until.take_if(|until| *until <= now_ms);
         if self.changes_at.is_some_and(|at| at <= now_ms) {
             self.look(now);
         }
@@ -111,6 +137,42 @@ mod tests {
         assert_eq!(watch.light(), Light::Off);
         watch.load(None, &at("25T03:00:00"));
         assert_eq!((watch.light(), watch.changes_at), (Light::On, None));
+    }
+
+    #[test]
+    fn a_touch_wakes_it_for_a_minute() {
+        let at = |time: &str| -> ZonedDateTime {
+            let time = format!("2026-12-25T{time}[America/New_York]");
+            time.parse().unwrap()
+        };
+        let ms = |time: &str| Some(at(time).timestamp().as_millisecond());
+        let night = Night {
+            hours: Hours::new("23:00", "07:00").unwrap(),
+            light: Light::Off,
+        };
+        let mut watch = Watch::default();
+        watch.load(Some(night), &at("03:00:00"));
+        assert_eq!(watch.next_look(), ms("07:00:02"));
+        watch.wake(&at("03:00:10"));
+        assert_eq!(watch.light(), Light::On);
+        assert_eq!(watch.next_look(), ms("03:01:10"));
+        // Another touch starts the minute again, and it never ends as the clock flips.
+        watch.wake(&at("03:00:59.8"));
+        assert_eq!(watch.next_look(), ms("03:02:02"));
+        watch.look_if_due(&at("03:02:01"));
+        assert_eq!(watch.light(), Light::On);
+        watch.look_if_due(&at("03:02:02"));
+        assert_eq!(watch.light(), Light::Off);
+        assert_eq!(watch.next_look(), ms("07:00:02"));
+
+        // An order counts right away.
+        watch.wake(&at("04:00:00"));
+        watch.switch(Some(false));
+        assert_eq!(watch.light(), Light::Off);
+        watch.wake(&at("04:00:00"));
+        assert_eq!(watch.light(), Light::On);
+        watch.look_again(&at("01:00:00"));
+        assert_eq!(watch.light(), Light::Off);
     }
 
     #[test]

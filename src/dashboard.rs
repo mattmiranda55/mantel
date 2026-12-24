@@ -2,7 +2,7 @@
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::control::{self, Asked, Message, Order, Reply, Switch, Turn};
-use crate::modules::{Look, Module, OFFSET_MS, Poll, Wake, assistant, calm};
+use crate::modules::{Look, Module, OFFSET_MS, Poll, Wake, assistant, calm, flip_clock};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
@@ -10,8 +10,8 @@ use crate::stats::{Flip, Meter, Sampler, Usage};
 use crate::words::{self, Words};
 use jiff::{Timestamp, ZonedDateTime};
 use rune::{
-    Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
-    col, el, text,
+    Align, App, AppSpec, ArenaOutput, Color, Cursor, Cx, El, Family, GestureArena, GesturePhase,
+    Key, KeyEvent, Live, PanRecognizer, RecognizerOutput, TextStyle, Tx, Waker, col, el, text,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -31,7 +31,18 @@ const AHEAD_MS: i64 = 5_000;
 /// The space around a module in a card, as a part of the screen's height.
 const CARD_EDGE: f32 = 0.02;
 
+/// How far a finger has to go to turn the page, as a part of the screen's width.
+const SWIPE: f32 = 0.08;
+
 type Text = Result<String, String>;
+
+/// What a finger did, or a mouse.
+#[derive(Clone, Debug, PartialEq)]
+enum Touch {
+    /// On this module, if any.
+    Tap(Option<String>),
+    Swipe(Turn),
+}
 
 struct Shown {
     entry: Entry,
@@ -64,6 +75,8 @@ struct State {
     orders: Option<Receiver<Asked>>,
     /// Orders that came while the clock flips.
     waiting: Vec<Asked>,
+    /// The last touch, until the next poll sees it.
+    touch: Option<Touch>,
     waker: Option<Waker>,
     /// Width, height and display scale, as they were last drawn.
     window: Cell<Option<[f32; 3]>>,
@@ -139,11 +152,11 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
             if *to == Switch::On {
                 force_power(s);
             }
-            s.night.by_hand = match to {
+            s.night.switch(match to {
                 Switch::On => Some(true),
                 Switch::Off => Some(false),
                 Switch::Auto => None,
-            };
+            });
             Ok(Vec::new())
         }
         Order::Say(message) => {
@@ -185,6 +198,59 @@ fn ask(s: &mut State, question: &str, now: &ZonedDateTime) -> Result<(), String>
     }
     shown.module.ask(question);
     Ok(())
+}
+
+/// Keeps a touch for the next poll, which only the last one gets if the clock is flipping.
+fn touched(s: &mut State, touch: Touch) {
+    s.touch = Some(touch);
+    let waker = s.waker.as_ref().expect("setup runs before the first poll");
+    waker();
+}
+
+fn panned(s: &mut State, pan: ArenaOutput, _: &mut Tx) {
+    if let RecognizerOutput::Pan {
+        phase: GesturePhase::Ended,
+        total_dx,
+        cancelled: false,
+        ..
+    } = pan.output
+        && let Some([w, ..]) = s.window.get()
+        && total_dx.abs() >= w * SWIPE
+    {
+        let to = if total_dx < 0.0 {
+            Turn::Next
+        } else {
+            Turn::Previous
+        };
+        touched(s, Touch::Swipe(to));
+    }
+}
+
+/// Does what a touch asks for. If there is a message or the screen is off, it only ends that.
+fn feel(s: &mut State, touch: &Touch, now: &ZonedDateTime) {
+    if s.message.take().is_some() {
+        return;
+    }
+    s.night.wake(now);
+    if s.dark {
+        return;
+    }
+    match touch {
+        Touch::Swipe(to) => {
+            // There can be no other page.
+            let _ = s.pages.pick(to, now);
+        }
+        Touch::Tap(name) => {
+            let is_it = |shown: &&mut Shown| Some(&shown.entry.name) == name.as_ref();
+            if let Some(shown) = s.modules.iter_mut().find(is_it)
+                && shown.on == Some(true)
+                && shown.module.tap()
+                && s.pages.page_with(&shown.entry.name).is_some()
+            {
+                s.pages.stay(now);
+            }
+        }
+    }
 }
 
 /// Shows a config, or the reason that it can't be shown over the layout that is already there.
@@ -313,6 +379,14 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     } else if !s.waiting.is_empty() {
         wake = Wake::At(calm(now_ms));
     }
+    let is_flip_clock = |shown: &Shown| shown.entry.kind.name == flip_clock::KIND.name;
+    let flips = |shown: &Shown| shown.on == Some(true) && is_flip_clock(shown);
+    if s.touch.is_some() && calm(now_ms) != now_ms && s.modules.iter().any(flips) {
+        wake = Wake::At(calm(now_ms));
+    } else if let Some(touch) = s.touch.take() {
+        feel(s, &touch, &now);
+        changed = true;
+    }
     let turned = s.pages.current != page;
     changed |= turned || s.night.light() != light;
     let was_dark = s.dark;
@@ -332,7 +406,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let turns_at = s.pages.turns_at.filter(|_| !s.dark);
     let says_until = s.message.as_ref().map(|(_, until)| *until);
-    for at in [turns_at, s.night.changes_at, says_until]
+    for at in [turns_at, s.night.next_look(), says_until]
         .into_iter()
         .flatten()
     {
@@ -563,6 +637,14 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         } else {
             module
         };
+        let module = if s.screen.touch {
+            let name = shown.entry.name.clone();
+            module.on_background_press(move |s: &mut State, _: &mut Tx| {
+                touched(s, Touch::Tap(Some(name.clone())));
+            })
+        } else {
+            module
+        };
         place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.name.as_str())
     });
     let mut page = el()
@@ -573,6 +655,14 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .cursor(Cursor::Hidden)
         .children(modules)
         .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick));
+    if s.screen.touch {
+        let sideways = |arena: &mut GestureArena| {
+            arena.add(PanRecognizer::horizontal());
+        };
+        page = page
+            .on_background_press(|s: &mut State, _: &mut Tx| touched(s, Touch::Tap(None)))
+            .on_gesture_arena(sideways, panned);
+    }
 
     let black = match s.night.light() {
         Light::Dim(black) => Some(black),
@@ -664,6 +754,7 @@ impl State {
             edits: None,
             orders: None,
             waiting: Vec::new(),
+            touch: None,
             waker: None,
             window: Cell::new(None),
             tick: Live::new(Color::TRANSPARENT),
@@ -705,6 +796,7 @@ pub fn run(path: PathBuf, fullscreen: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::{Env, Runtime, TouchPhase};
 
     fn state() -> State {
         State::new("mantel.toml".into(), None)
@@ -789,12 +881,96 @@ mod tests {
         }
     }
 
+    /// One that is set up, but never hears of an edit.
+    fn quiet_state() -> State {
+        let mut s = state();
+        s.edits = Some(channel().1);
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s
+    }
+
+    /// Two pages of 1000 by 500, with something in the middle of the first.
+    fn touchable(more: &str) -> Runtime<State> {
+        let mut s = quiet_state();
+        let place = "x = '50%'\ny = '50%'\nsize = 100";
+        let text = format!(
+            "[screen]\n{more}\n[pages]\nevery = '8760h'\n[pages.a]\nenabled = ['date']\n\
+            [pages.b]\nenabled = ['date.b']\n[date]\n{place}\n[date.b]\n{place}"
+        );
+        load(&mut s, &Ok(text), &mut Tx::default());
+        assert_eq!(s.error, None);
+        let mut runtime = Runtime::new(s, view, (1000.0, 500.0), Env::new(true, 1.0));
+        poll(&mut runtime.state, 0.0, &mut Tx::default());
+        runtime.frame(0.0);
+        runtime
+    }
+
+    /// Moves a finger, and returns what the app made of it.
+    fn swipe(runtime: &mut Runtime<State>, from: [f32; 2], to: [f32; 2]) -> Option<Touch> {
+        let start = runtime.clock() + 1.0;
+        let half = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
+        let steps = [
+            (TouchPhase::Started, from),
+            (TouchPhase::Moved, half),
+            (TouchPhase::Moved, to),
+            (TouchPhase::Ended, to),
+        ];
+        for ((phase, [x, y]), step) in steps.into_iter().zip(0..) {
+            let time = start + 0.05 * f64::from(step);
+            runtime.touch(1, phase, x, y, time);
+            runtime.frame(time);
+        }
+        runtime.state.touch.take()
+    }
+
+    #[test]
+    fn a_finger_taps_and_swipes() {
+        let mut runtime = touchable("");
+        let middle = [500.0, 250.0];
+        let mut to = |x: f32, y: f32| swipe(&mut runtime, middle, [x, y]);
+        assert_eq!(to(500.0, 250.0), Some(Touch::Tap(Some("date".into()))));
+        assert_eq!(to(300.0, 260.0), Some(Touch::Swipe(Turn::Next)));
+        assert_eq!(to(700.0, 240.0), Some(Touch::Swipe(Turn::Previous)));
+        // Too short, or not sideways.
+        assert_eq!(to(540.0, 250.0), None);
+        assert_eq!(to(510.0, 450.0), None);
+        let edge = [20.0, 20.0];
+        assert_eq!(swipe(&mut runtime, edge, edge), Some(Touch::Tap(None)));
+
+        // A mouse can do the same, but never shows.
+        for [x, y] in [middle, edge] {
+            runtime.pointer_move(x, y);
+            assert_eq!(runtime.cursor(), Cursor::Hidden);
+        }
+
+        let mut off = touchable("touch = false");
+        assert_eq!(swipe(&mut off, middle, middle), None);
+        assert_eq!(swipe(&mut off, middle, [200.0, 250.0]), None);
+    }
+
+    #[test]
+    fn a_touch_only_wakes_a_dark_screen() {
+        let now = "2026-12-24T12:00:10[America/New_York]".parse().unwrap();
+        let mut s = touchable("").state;
+        let page = |s: &State| s.pages.current.clone().unwrap();
+        let next = Touch::Swipe(Turn::Next);
+        feel(&mut s, &next, &now);
+        assert_eq!(page(&s), "b");
+        s.night.switch(Some(false));
+        s.dark = true;
+        feel(&mut s, &next, &now);
+        assert_eq!((page(&s), s.night.light()), ("b".into(), Light::On));
+        s.dark = false;
+        s.message = Some((Message::new("Hi", 30).unwrap(), 0));
+        feel(&mut s, &next, &now);
+        assert_eq!((page(&s), s.message.is_none()), ("b".into(), true));
+        feel(&mut s, &next, &now);
+        assert_eq!(page(&s), "a");
+    }
+
     #[test]
     fn a_module_on_another_page_is_polled_once_and_hidden() {
-        let mut s = state();
-        let (_send, receive) = channel();
-        s.edits = Some(receive);
-        s.waker = Some(std::sync::Arc::new(|| {}));
+        let mut s = quiet_state();
         let text = "[pages]\nevery = '8760h'\n[pages.a]\nenabled = ['date.a']\n\
             [pages.b]\nenabled = ['date']\n\
             [date]\nx = 1\ny = 1\nsize = 1\n[date.a]\nx = 1\ny = 1\nsize = 1";

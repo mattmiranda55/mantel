@@ -86,11 +86,16 @@ impl Pages {
             other.ok_or("no other page is in its hours")?
         };
         self.current = Some(list.swap_remove(index).name);
+        self.stay(now);
+        Ok(())
+    }
+
+    /// Keeps the page for at least one more `every`, because somebody uses it.
+    pub fn stay(&mut self, now: &ZonedDateTime) {
         // The round time after it.
         let whole = now.timestamp().as_millisecond() + self.every_ms - 1;
         self.held_until = Some(next_change(whole, self.every_ms));
         self.plan(now);
-        Ok(())
     }
 
     /// The names of all pages, with a mark at the one on screen.
