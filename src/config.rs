@@ -11,7 +11,6 @@ pub const STARTER: &str = include_str!("starter.toml");
 
 const HIDDEN: &str = "<hidden>";
 
-#[allow(dead_code)]
 pub struct Config {
     pub screen: Screen,
     /// Every module that is used, once.
@@ -22,7 +21,6 @@ pub struct Config {
     pub every_ms: i64,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
     pub name: String,

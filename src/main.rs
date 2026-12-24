@@ -5,10 +5,10 @@
 mod cli;
 mod config;
 mod dashboard;
-#[allow(dead_code)]
 mod hours;
 mod layouts;
 mod modules;
+mod pages;
 mod service;
 mod stats;
 mod update;

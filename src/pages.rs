@@ -1,0 +1,201 @@
+//! Which page is on screen, and when it turns.
+
+use crate::config::Page;
+use crate::modules::{OFFSET_MS, next_change};
+use jiff::ZonedDateTime;
+
+#[derive(Default)]
+pub struct Pages {
+    list: Vec<Page>,
+    every_ms: i64,
+    /// The name of the one on screen, if any is in its hours.
+    current: Option<String>,
+    /// In Unix milliseconds. Nothing turns if no other page can come.
+    pub turns_at: Option<i64>,
+}
+
+fn is_open(page: &Page, now: &ZonedDateTime) -> bool {
+    page.hours.is_none_or(|hours| hours.contains(now))
+}
+
+/// The page after the current one that is in its hours, which can be the same one again.
+fn next_page(pages: &[Page], current: Option<&str>, now: &ZonedDateTime) -> Option<usize> {
+    let current = pages.iter().position(|page| Some(&*page.name) == current);
+    let after = current.map_or(0, |index| index + 1);
+    let mut order = (after..pages.len()).chain(0..after);
+    order.find(|index| is_open(&pages[*index], now))
+}
+
+impl Pages {
+    /// Takes over the pages of a new config. It stays on the same one, if that is still there and in
+    /// its hours.
+    pub fn load(&mut self, list: Vec<Page>, every_ms: i64, now: &ZonedDateTime) {
+        self.list = list;
+        self.every_ms = every_ms;
+        let stays = self.current().is_some_and(|page| is_open(page, now));
+        if stays {
+            self.plan(now);
+        } else {
+            self.turn(now);
+        }
+    }
+
+    /// Turns the page if it is time. Returns whether another one came.
+    pub fn turn_if_due(&mut self, now: &ZonedDateTime) -> bool {
+        let now_ms = now.timestamp().as_millisecond();
+        self.turns_at.is_some_and(|at| at <= now_ms) && self.turn(now)
+    }
+
+    fn turn(&mut self, now: &ZonedDateTime) -> bool {
+        let next = self.next(now).map(|page| page.name.clone());
+        let turned = next != self.current;
+        self.current = next;
+        self.plan(now);
+        turned
+    }
+
+    fn plan(&mut self, now: &ZonedDateTime) {
+        let open = self.list.iter().filter(|page| is_open(page, now)).count();
+        let every =
+            (open > 1).then(|| next_change(now.timestamp().as_millisecond(), self.every_ms));
+        let hours = self.list.iter().filter_map(|page| page.hours);
+        let hours = hours.map(|hours| hours.next_change(now).as_millisecond() + OFFSET_MS);
+        self.turns_at = every.into_iter().chain(hours).min();
+    }
+
+    fn current(&self) -> Option<&Page> {
+        let name = self.current.as_ref()?;
+        self.list.iter().find(|page| page.name == *name)
+    }
+
+    /// The page that would come at a time.
+    pub fn next(&self, at: &ZonedDateTime) -> Option<&Page> {
+        next_page(&self.list, self.current.as_deref(), at).map(|index| &self.list[index])
+    }
+
+    /// Whether a module is on screen, because it is on this page or on every page.
+    pub fn shows(&self, module: &str) -> bool {
+        let has = |page: &Page| page.modules.iter().any(|name| name == module);
+        self.current().is_some_and(has) || !self.list.iter().any(has)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hours::Hours;
+
+    fn page(name: &str, hours: Option<(&str, &str)>) -> Page {
+        Page {
+            name: name.into(),
+            modules: vec!["clock".into(), format!("date.{name}")],
+            hours: hours.map(|(from, to)| Hours::new(from, to).unwrap()),
+        }
+    }
+
+    fn at(time: &str) -> ZonedDateTime {
+        format!("2026-12-24T{time}[America/New_York]")
+            .parse()
+            .unwrap()
+    }
+
+    /// Follows the pages from a time on: when each of the next ones came.
+    fn follow(pages: &mut Pages, from: &str, turns: usize) -> Vec<String> {
+        let mut now = at(from);
+        let turn = |_| {
+            let next = jiff::Timestamp::from_millisecond(pages.turns_at?).unwrap();
+            assert!(next > now.timestamp());
+            now = next.to_zoned_datetime(now.time_zone().clone());
+            pages.turn_if_due(&now);
+            let page = pages.current.as_deref().unwrap_or("-");
+            Some(format!("{} {page}", now.strftime("%H:%M:%S")))
+        };
+        (0..turns).map_while(turn).collect()
+    }
+
+    fn load(list: Vec<Page>, every_ms: i64, now: &str) -> Pages {
+        let mut pages = Pages::default();
+        pages.load(list, every_ms, &at(now));
+        pages
+    }
+
+    #[test]
+    fn pages_take_turns_in_order() {
+        let list = [page("a", None), page("b", None), page("c", None)];
+        let next = |current| next_page(&list, current, &at("12:00:00"));
+        assert_eq!(next(None), Some(0));
+        assert_eq!(next(Some("a")), Some(1));
+        assert_eq!(next(Some("c")), Some(0));
+        assert_eq!(next(Some("gone")), Some(0));
+        assert_eq!(next_page(&[], Some("a"), &at("12:00:00")), None);
+
+        let mut pages = load(list.to_vec(), 30_000, "12:00:10");
+        assert_eq!(pages.current.as_deref(), Some("a"));
+        assert_eq!(
+            follow(&mut pages, "12:00:10", 4),
+            ["12:00:32 b", "12:01:02 c", "12:01:32 a", "12:02:02 b"]
+        );
+    }
+
+    #[test]
+    fn hours_turn_the_page_as_well() {
+        let list = vec![page("day", None), page("evening", Some(("20:00", "23:30")))];
+        let mut pages = load(list, 24 * 3_600_000, "19:30:00");
+        assert_eq!(
+            follow(&mut pages, "19:30:00", 3),
+            ["20:00:02 evening", "23:30:02 day", "20:00:02 evening"]
+        );
+    }
+
+    #[test]
+    fn one_page_stays_and_none_is_fine_too() {
+        let mut pages = load(vec![page("a", None)], 5_000, "12:00:00");
+        assert_eq!(pages.turns_at, None);
+        assert_eq!(follow(&mut pages, "12:00:00", 1), [""; 0]);
+
+        let night = vec![page("a", Some(("20:00", "22:00")))];
+        let mut pages = load(night, 5_000, "12:00:00");
+        assert_eq!(pages.current, None);
+        assert_eq!(
+            follow(&mut pages, "12:00:00", 3),
+            ["20:00:02 a", "22:00:02 -", "20:00:02 a"]
+        );
+        assert_eq!(load(vec![], 5_000, "12:00:00").turns_at, None);
+    }
+
+    #[test]
+    fn a_new_config_stays_on_the_page_if_it_can() {
+        let now = at("12:00:10");
+        let mut pages = load(vec![page("a", None), page("b", None)], 60_000, "12:00:10");
+        pages.turn(&now);
+        assert_eq!(pages.current.as_deref(), Some("b"));
+        pages.load(
+            vec![page("c", None), page("a", None), page("b", None)],
+            5_000,
+            &now,
+        );
+        assert_eq!(pages.current.as_deref(), Some("b"));
+        assert_eq!(
+            pages.turns_at,
+            Some(at("12:00:12").timestamp().as_millisecond())
+        );
+        pages.load(vec![page("c", None), page("a", None)], 5_000, &now);
+        assert_eq!(pages.current.as_deref(), Some("c"));
+        let closed = page("c", Some(("13:00", "14:00")));
+        pages.load(vec![closed, page("a", None)], 5_000, &now);
+        assert_eq!(pages.current.as_deref(), Some("a"));
+        pages.load(vec![], 60_000, &now);
+        assert_eq!((pages.current.as_deref(), pages.turns_at), (None, None));
+    }
+
+    #[test]
+    fn a_page_shows_its_modules_and_those_of_every_page() {
+        let mut pages = load(vec![page("a", None), page("b", None)], 60_000, "12:00:10");
+        let shown =
+            |pages: &Pages| ["clock", "date.a", "date.b", "news"].map(|module| pages.shows(module));
+        assert_eq!(shown(&pages), [true, true, false, true]);
+        pages.turn(&at("12:00:10"));
+        assert_eq!(shown(&pages), [true, false, true, true]);
+        assert_eq!(shown(&Pages::default()), [true; 4]);
+    }
+}

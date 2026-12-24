@@ -1,5 +1,6 @@
 //! Split-flap digits, drawn as images so that a flip needs no offscreen layers.
 
+use crate::modules::Look;
 use rune::{
     Align, Color, El, Family, Image, ImageCache, Live, Pixels, TextStyle, Tx, Waker, el, row, text,
 };
@@ -17,7 +18,11 @@ const SHADE: f32 = 0.6;
 /// Rune skips flaps with no height or shadow, and then redraws far more than the card when they come
 /// back. This much of either can't be seen, because the seam covers a flap this short.
 const LEAST: f32 = 0.004;
-const SHEET: &str = "flip-faces";
+
+/// Names a clock's sheet of digits, which no two clocks can share.
+fn sheet_key(name: &str) -> String {
+    format!("{name}/faces")
+}
 
 pub struct Digit {
     pub current: char,
@@ -171,13 +176,13 @@ struct Face {
 
 impl Faces {
     /// The digits to capture, which the view has to include until `poll` has captured them.
-    pub fn sheet(&self, w: f32, h: f32, scale: f32, font: Family) -> Option<El> {
+    pub fn sheet(&self, look: &Look, w: f32, h: f32) -> Option<El> {
         let mut sheet = self.0.borrow_mut();
-        sheet.wanted = Some(([w, h, scale], font));
+        sheet.wanted = Some(([w, h, look.scale], look.font));
         if sheet.captured == sheet.wanted {
             return None;
         }
-        let style = digit_style(font, w, h);
+        let style = digit_style(look.font, w, h);
         let digits = ('0'..='9').map(|ch| {
             el().size(w, h)
                 .fill(card_color(0.0))
@@ -186,7 +191,7 @@ impl Faces {
         // Far above any window: a capture ignores where its element is.
         Some(
             row()
-                .key(SHEET)
+                .key(sheet_key(look.name))
                 .absolute(0.0, -10_000.0)
                 .size(w * 10.0, h)
                 .children(digits),
@@ -194,7 +199,7 @@ impl Faces {
     }
 
     /// Captures the sheet if the card size changed. Returns whether it is still waiting for one.
-    pub fn poll(&self, tx: &mut Tx, waker: &Waker) -> bool {
+    pub fn poll(&self, name: &str, tx: &mut Tx, waker: &Waker) -> bool {
         let mut sheet = self.0.borrow_mut();
         if sheet.wanted.is_some() && sheet.captured == sheet.wanted {
             return false;
@@ -203,8 +208,18 @@ impl Faces {
             sheet.capturing = true;
             let faces = self.clone();
             let cache = ImageCache::new(waker.clone());
-            tx.capture_subtree_erased(SHEET, move |_, result, _| {
-                let picture = result.unwrap_or_else(|e| crate::fail(&format!("digits: {e}")));
+            tx.capture_subtree_erased(sheet_key(name), move |_, result, _| {
+                let picture = match result {
+                    Ok(picture) => picture,
+                    // The clock left the screen. The next view asks again.
+                    Err(e) if e.starts_with("no mounted element") => {
+                        let mut sheet = faces.0.borrow_mut();
+                        sheet.wanted = None;
+                        sheet.capturing = false;
+                        return;
+                    }
+                    Err(e) => crate::fail(&format!("digits: {e}")),
+                };
                 let Some((w, h, rgba)) = picture.to_rgba() else {
                     crate::fail("digits: the capture has no pixels");
                 };

@@ -134,7 +134,7 @@ impl Module for FlipClock {
             changed = true;
         }
 
-        self.faces.poll(cx.tx, cx.waker);
+        self.faces.poll(cx.name, cx.tx, cx.waker);
         Update {
             changed,
             wake: Wake::At((ahead_ms.div_euclid(self.step) + 1) * self.step - self.lead),
@@ -153,7 +153,13 @@ impl Module for FlipClock {
         row()
             .gap(w * 0.35)
             .children(pairs)
-            .children(self.faces.sheet(w, h, look.scale, look.font))
+            .children(self.faces.sheet(look, w, h))
+    }
+
+    /// Forgets the time, or it would come back with a flip from an old one.
+    fn hide(&mut self) {
+        self.digits.clear();
+        self.flip_starts = None;
     }
 }
 
@@ -168,5 +174,28 @@ mod tests {
         assert_eq!(try_build("hours = 24\nseconds = true"), None);
         assert!(try_build("hours = 13").unwrap().contains("13"));
         assert!(try_build("hour = 24").unwrap().contains("hour"));
+    }
+
+    #[test]
+    fn it_comes_back_without_a_flip() {
+        let waker: rune::Waker = std::sync::Arc::new(|| {});
+        let mut clock = build(Table::new()).unwrap();
+        let mut poll = |hide: bool, time: &str| {
+            if hide {
+                clock.hide();
+            }
+            let update = clock.poll(&mut Poll {
+                name: "flip-clock",
+                now: &format!("2026-12-24T{time}Z[UTC]").parse().unwrap(),
+                clock: 0.0,
+                tx: &mut rune::Tx::default(),
+                waker: &waker,
+            });
+            (update.changed, matches!(update.wake, Wake::At(_)))
+        };
+        assert_eq!(poll(false, "09:10:30"), (true, true));
+        assert_eq!(poll(false, "09:10:59.6"), (true, false));
+        assert_eq!(poll(true, "09:15:30"), (true, true));
+        assert_eq!(poll(false, "09:15:31"), (false, true));
     }
 }

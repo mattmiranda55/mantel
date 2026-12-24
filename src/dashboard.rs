@@ -2,7 +2,9 @@
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::modules::{Look, Module, Poll, Wake};
+use crate::pages::Pages;
 use crate::stats::{Flip, Meter, Sampler, Usage};
+use jiff::ZonedDateTime;
 use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
     col, el, text,
@@ -24,6 +26,8 @@ type Text = Result<String, String>;
 struct Shown {
     entry: Entry,
     module: Box<dyn Module>,
+    /// Whether it is on screen, once it has been polled.
+    on: Option<bool>,
 }
 
 struct State {
@@ -31,6 +35,7 @@ struct State {
     screen: Screen,
     /// Lowest layer first.
     modules: Vec<Shown>,
+    pages: Pages,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
     /// Why the config on disk is not the one on screen.
@@ -130,17 +135,23 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
     s.modules = built
         .into_iter()
         .map(|(entry, module)| {
-            let module = module.unwrap_or_else(|| {
-                let index = old
-                    .iter()
-                    .position(|old| same(old, &entry))
-                    .expect("modules are enabled once, and this one was running");
-                old.swap_remove(index).module
-            });
-            Shown { entry, module }
+            if let Some(module) = module {
+                let on = None;
+                return Shown { entry, module, on };
+            }
+            let index = old
+                .iter()
+                .position(|old| same(old, &entry))
+                .expect("modules are enabled once, and this one was running");
+            Shown {
+                entry,
+                ..old.swap_remove(index)
+            }
         })
         .collect();
     s.modules.sort_by_key(|shown| shown.entry.place.layer);
+    s.pages
+        .load(config.pages, config.every_ms, &ZonedDateTime::now());
     s.screen = config.screen;
     Ok(())
 }
@@ -156,20 +167,36 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
-    let now = jiff::ZonedDateTime::now();
+    let now = ZonedDateTime::now();
+    let turned = s.pages.turn_if_due(&now);
+    changed |= turned;
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
     let settled = now.timestamp().as_millisecond() + SETTLE_MS;
-    let mut wake = loaded.then_some(Wake::At(settled));
+    let mut wake = (loaded || turned).then_some(Wake::At(settled));
+    let mut wake_by = |new: Wake| wake = Some(wake.map_or(new, |soonest: Wake| soonest.min(new)));
+    if let Some(at) = s.pages.turns_at {
+        wake_by(Wake::At(at));
+    }
     for shown in &mut s.modules {
-        let update = shown.module.poll(&mut Poll {
-            name: &shown.entry.name,
-            now: &now,
-            clock,
-            tx,
-            waker,
-        });
-        changed |= update.changed;
-        wake = Some(wake.map_or(update.wake, |soonest: Wake| soonest.min(update.wake)));
+        let on = s.pages.shows(&shown.entry.name);
+        let was_on = shown.on.replace(on);
+        // The first poll starts the fetching, so it can't wait for the module's page.
+        if on || was_on.is_none() {
+            let update = shown.module.poll(&mut Poll {
+                name: &shown.entry.name,
+                now: &now,
+                clock,
+                tx,
+                waker,
+            });
+            if on {
+                changed |= update.changed;
+                wake_by(update.wake);
+            }
+        }
+        if !on && was_on != Some(false) {
+            shown.module.hide();
+        }
     }
 
     let animating = wake == Some(Wake::Animating);
@@ -271,7 +298,8 @@ fn place(module: El, x: f32, y: f32, anchor: Anchor) -> El {
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
     let scale = cx.env().scale;
-    let modules = s.modules.iter().map(|shown| {
+    let on = s.modules.iter().filter(|shown| shown.on == Some(true));
+    let modules = on.map(|shown| {
         let at = &shown.entry.place;
         let font = at
             .font
@@ -359,35 +387,42 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     page
 }
 
+impl State {
+    fn new(path: PathBuf, first_text: Option<Text>) -> Self {
+        let mut minute_sampler = Sampler::default();
+        minute_sampler.sample();
+        Self {
+            path,
+            screen: Screen::default(),
+            modules: Vec::new(),
+            pages: Pages::default(),
+            error: None,
+            fonts: HashMap::new(),
+            first_text,
+            edits: None,
+            waker: None,
+            tick: Live::new(Color::TRANSPARENT),
+            stats: Stats {
+                gpu: RefCell::default(),
+                meter: Rc::default(),
+                animating: false,
+                sampler: Sampler::default(),
+                usage: Usage::default(),
+                last: None,
+                minute_sampler,
+                minute_worst: None,
+                logged_at: Instant::now(),
+                started: Instant::now(),
+            },
+        }
+    }
+}
+
 pub fn run(path: PathBuf, fullscreen: bool) {
-    let meter = Rc::new(RefCell::new(Meter::default()));
-    let (drawn, presented) = (meter.clone(), meter.clone());
-    let mut minute_sampler = Sampler::default();
-    minute_sampler.sample();
     let text = read(&path);
-    let state = State {
-        path,
-        screen: Screen::default(),
-        modules: Vec::new(),
-        error: None,
-        fonts: HashMap::new(),
-        first_text: Some(text),
-        edits: None,
-        waker: None,
-        tick: Live::new(Color::TRANSPARENT),
-        stats: Stats {
-            gpu: RefCell::default(),
-            meter,
-            animating: false,
-            sampler: Sampler::default(),
-            usage: Usage::default(),
-            last: None,
-            minute_sampler,
-            minute_worst: None,
-            logged_at: Instant::now(),
-            started: Instant::now(),
-        },
-    };
+    let state = State::new(path, Some(text));
+    let meter = &state.stats.meter;
+    let (drawn, presented) = (meter.clone(), meter.clone());
     let mut spec = AppSpec::without_init("mantel", (1280.0, 720.0), view);
     spec.setup = Some(setup);
     spec.poll = Some(poll);
@@ -406,29 +441,7 @@ mod tests {
     use super::*;
 
     fn state() -> State {
-        State {
-            path: "mantel.toml".into(),
-            screen: Screen::default(),
-            modules: Vec::new(),
-            error: None,
-            fonts: HashMap::new(),
-            first_text: None,
-            edits: None,
-            waker: None,
-            tick: Live::new(Color::TRANSPARENT),
-            stats: Stats {
-                gpu: RefCell::default(),
-                meter: Rc::default(),
-                animating: false,
-                sampler: Sampler::default(),
-                usage: Usage::default(),
-                last: None,
-                minute_sampler: Sampler::default(),
-                minute_worst: None,
-                logged_at: Instant::now(),
-                started: Instant::now(),
-            },
-        }
+        State::new("mantel.toml".into(), None)
     }
 
     fn date(settings: &str) -> Text {
@@ -487,5 +500,54 @@ mod tests {
         assert_eq!(s.error, None);
         assert!(std::ptr::addr_eq(before[0], &*s.modules[0].module));
         assert!(!std::ptr::addr_eq(before[1], &*s.modules[1].module));
+    }
+
+    /// Writes down what happens to it.
+    struct Spy(Rc<RefCell<Vec<&'static str>>>);
+
+    impl Module for Spy {
+        fn poll(&mut self, _: &mut Poll) -> crate::modules::Update {
+            self.0.borrow_mut().push("poll");
+            crate::modules::Update {
+                changed: false,
+                wake: Wake::Animating,
+            }
+        }
+
+        fn view(&self, _: &Look) -> El {
+            el()
+        }
+
+        fn hide(&mut self) {
+            self.0.borrow_mut().push("hide");
+        }
+    }
+
+    #[test]
+    fn a_module_on_another_page_is_polled_once_and_hidden() {
+        let mut s = state();
+        let (_send, receive) = channel();
+        s.edits = Some(receive);
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        let text = "[pages]\nevery = '8760h'\n[pages.a]\nenabled = ['date.a']\n\
+            [pages.b]\nenabled = ['date']\n\
+            [date]\nx = 1\ny = 1\nsize = 1\n[date.a]\nx = 1\ny = 1\nsize = 1";
+        load(&mut s, &Ok(text.into()), &mut Tx::default());
+        let seen = Rc::default();
+        for shown in &mut s.modules {
+            if shown.entry.name == "date" {
+                shown.module = Box::new(Spy(Rc::clone(&seen)));
+            }
+        }
+        for _ in 0..3 {
+            poll(&mut s, 0.0, &mut Tx::default());
+        }
+        assert_eq!(*seen.borrow(), ["poll", "hide"]);
+        assert!(!s.stats.animating);
+        // Without its page, the module is on every one.
+        s.pages = Pages::default();
+        poll(&mut s, 0.0, &mut Tx::default());
+        assert_eq!(*seen.borrow(), ["poll", "hide", "poll"]);
+        assert!(s.stats.animating);
     }
 }

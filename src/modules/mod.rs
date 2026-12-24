@@ -45,6 +45,9 @@ pub trait Module {
     fn poll(&mut self, cx: &mut Poll) -> Update;
 
     fn view(&self, look: &Look) -> El;
+
+    /// Called when the module goes off the screen, because its page turned.
+    fn hide(&mut self) {}
 }
 
 /// How to draw a module.
@@ -123,7 +126,12 @@ pub fn every_ms(every: &str) -> Result<i64, String> {
 pub const OFFSET_MS: i64 = 2_000;
 
 pub fn next_change(now_ms: i64, every_ms: i64) -> i64 {
-    ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS
+    let at = ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS;
+    match at.rem_euclid(60_000) {
+        into @ 59_500.. => at - into + 60_000 + OFFSET_MS,
+        into if into < OFFSET_MS => at - into + OFFSET_MS,
+        _ => at,
+    }
 }
 
 /// How to write a time of day on a 12 or 24-hour clock.
@@ -183,6 +191,15 @@ mod tests {
             let at = next_change(1_766_534_400_000, every_ms);
             assert_eq!(at, 1_766_534_400_000 + OFFSET_MS);
             assert_eq!(next_change(at, every_ms), at + every_ms);
+        }
+        for every_ms in [1_000, 1_700, 7_000, 11_000, 61_000] {
+            let mut at = 1_766_534_400_000;
+            for _ in 0..200 {
+                let next = next_change(at, every_ms);
+                assert!(next > at);
+                assert!((OFFSET_MS..59_500).contains(&(next % 60_000)), "{next}");
+                at = next;
+            }
         }
     }
 }
