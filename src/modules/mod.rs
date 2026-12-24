@@ -178,11 +178,15 @@ pub fn every_ms(every: &str) -> Result<i64, String> {
 pub const OFFSET_MS: i64 = 2_000;
 
 pub fn next_change(now_ms: i64, every_ms: i64) -> i64 {
-    let at = ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS;
-    match at.rem_euclid(60_000) {
-        into @ 59_500.. => at - into + 60_000 + OFFSET_MS,
-        into if into < OFFSET_MS => at - into + OFFSET_MS,
-        _ => at,
+    calm(((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS)
+}
+
+/// The same time, or the end of the clock's flip if it is too close to one.
+pub fn calm(ms: i64) -> i64 {
+    match ms.rem_euclid(60_000) {
+        into @ 59_500.. => ms - into + 60_000 + OFFSET_MS,
+        into if into < OFFSET_MS => ms - into + OFFSET_MS,
+        _ => ms,
     }
 }
 

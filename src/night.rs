@@ -1,7 +1,7 @@
 //! How bright the screen is, by the time of day.
 
 use crate::config::Night;
-use crate::modules::OFFSET_MS;
+use crate::modules::{OFFSET_MS, calm};
 use jiff::ZonedDateTime;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -40,7 +40,7 @@ impl Watch {
             _ => Light::On,
         };
         let next = self.night.map(|night| night.hours.next_change(now));
-        self.changes_at = next.map(|at| at.as_millisecond() + OFFSET_MS);
+        self.changes_at = next.map(|at| calm(at.as_millisecond() + OFFSET_MS));
         std::mem::replace(&mut self.light, light) != light
     }
 }
@@ -70,6 +70,19 @@ mod tests {
         assert_eq!(watch.changes_at, Some(morning));
         assert!(watch.look_if_due(&at("25T07:00:02")));
         assert_eq!(watch.light, Light::On);
+
+        // The sun sets at any second.
+        let place = crate::sun::Place::new(38.8895, -77.0353).unwrap();
+        let hours = Hours::with_sun("sunset", "sunrise", place).unwrap();
+        let light = Light::Off;
+        for day in 10..31 {
+            watch.load(
+                Some(Night { hours, light }),
+                &at(&format!("{day}T12:00:00")),
+            );
+            let into = watch.changes_at.unwrap() % 60_000;
+            assert!((OFFSET_MS..59_500).contains(&into), "{into}");
+        }
 
         // A start in the middle of the night, then a config without one.
         watch.load(Some(night), &at("25T03:00:00"));
