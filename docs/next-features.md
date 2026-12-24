@@ -273,7 +273,7 @@ how the features before them were done.
 - [x] 9.4 `air`: air quality
 
 **10. `sun`**
-- [ ] 10.1 Sunrise, sunset and the moon, without the network
+- [x] 10.1 Sunrise, sunset and the moon, without the network
 
 **11. More calendar**
 - [ ] 11.1 Events under a heading for each day

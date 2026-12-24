@@ -1,13 +1,21 @@
-//! A part of the day, such as from 23:00 to 7:00.
+//! A part of the day, such as from 23:00 to 7:00, or from sunset to sunrise.
 
+use crate::sun::{self, Place};
 use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hours {
-    from: Time,
-    to: Time,
+    from: Edge,
+    to: Edge,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Edge {
+    At(Time),
+    Sunrise(Place),
+    Sunset(Place),
 }
 
 fn time(key: &str, text: &str) -> Result<Time, String> {
@@ -35,49 +43,73 @@ fn reaches(date: Date, time: Time, zone: &TimeZone) -> Option<Timestamp> {
     }
 }
 
-impl Hours {
-    pub fn new(from: &str, to: &str) -> Result<Self, String> {
-        let hours = Self {
-            from: time("from", from)?,
-            to: time("to", to)?,
+impl Edge {
+    /// When it comes on the days around a time.
+    fn around(self, now: &ZonedDateTime) -> Vec<Timestamp> {
+        let (zone, today) = (now.time_zone(), now.date());
+        let days = (-1..=1).filter_map(|days| today.checked_add(days.days()).ok());
+        let place = match self {
+            Self::At(time) => return days.filter_map(|day| reaches(day, time, zone)).collect(),
+            Self::Sunrise(place) | Self::Sunset(place) => place,
         };
-        if hours.from == hours.to {
-            return Err(format!("from and to are both {from:?}"));
-        }
-        Ok(hours)
+        let sun = |day| {
+            let sun = sun::day(place, day, zone).ok()?;
+            let at = if let Self::Sunrise(_) = self {
+                sun.rise
+            } else {
+                sun.set
+            };
+            if at.is_some() || sun.rise.is_some() || sun.set.is_some() {
+                return at;
+            }
+            // Near the poles the sun can stay down, as if it was only up for a moment at noon. In
+            // summer it is only down for a moment at midnight.
+            let hour = if sun.starts_up { 0 } else { 12 };
+            let first = matches!(self, Self::Sunset(_)) == sun.starts_up;
+            let at = reaches(day, Time::constant(hour, 0, 0, 0), zone)?;
+            Some(if first { at } else { at + 1.millisecond() })
+        };
+        days.filter_map(sun).collect()
+    }
+}
+
+impl Hours {
+    /// Hours by the clock alone.
+    pub fn new(from: &str, to: &str) -> Result<Self, String> {
+        Self::between(Edge::At(time("from", from)?), Edge::At(time("to", to)?))
     }
 
-    /// The starts and ends around a time.
-    fn around(&self, now: &ZonedDateTime) -> impl Iterator<Item = (Timestamp, Timestamp)> {
-        let (zone, today) = (now.time_zone(), now.date());
-        (-1..=1).filter_map(move |days| {
-            let first = today.checked_add(days.days()).ok()?;
-            let last = if self.from < self.to {
-                first
-            } else {
-                first.tomorrow().ok()?
-            };
-            Some((
-                reaches(first, self.from, zone)?,
-                reaches(last, self.to, zone)?,
-            ))
-        })
+    /// Hours that can also start or end at "sunrise" or "sunset".
+    pub fn with_sun(from: &str, to: &str, place: Place) -> Result<Self, String> {
+        let edge = |key, text| match text {
+            "sunrise" => Ok(Edge::Sunrise(place)),
+            "sunset" => Ok(Edge::Sunset(place)),
+            text => time(key, text).map(Edge::At),
+        };
+        Self::between(edge("from", from)?, edge("to", to)?)
+    }
+
+    fn between(from: Edge, to: Edge) -> Result<Self, String> {
+        if from == to {
+            return Err("from and to are the same".into());
+        }
+        Ok(Self { from, to })
     }
 
     /// Whether a time falls in them. `from` is in, `to` is not.
     pub fn contains(&self, now: &ZonedDateTime) -> bool {
         let at = now.timestamp();
-        self.around(now).any(|(start, end)| start <= at && at < end)
+        let last = |edge: Edge| edge.around(now).into_iter().filter(|e| *e <= at).max();
+        // Hours that are skipped as the clocks go forward start and end at once, which counts as an end.
+        last(self.from) > last(self.to)
     }
 
     /// When they next start or end.
     pub fn next_change(&self, now: &ZonedDateTime) -> Timestamp {
         let at = now.timestamp();
-        let changes = self.around(now).flat_map(|(start, end)| [start, end]);
-        changes
-            .filter(|change| *change > at)
-            .min()
-            .expect("they start again tomorrow")
+        let changes = [self.from, self.to].map(|edge| edge.around(now));
+        let next = changes.into_iter().flatten().filter(|change| *change > at);
+        next.min().expect("one of them comes by tomorrow")
     }
 }
 
@@ -206,10 +238,55 @@ mod tests {
             ("08:60", "09:00", "08:60"),
             ("0800", "09:00", "0800"),
             ("+8:00", "09:00", "+8:00"),
-            ("08:00", "08:00", "both \"08:00\""),
+            ("08:00", "08:00", "the same"),
         ] {
             let error = Hours::new(from, to).unwrap_err();
             assert!(error.contains(says), "{error}");
         }
+    }
+
+    fn dark(place: (f64, f64), zone: &str, now: &str) -> (bool, String) {
+        let place = Place::new(place.0, place.1).unwrap();
+        let hours = Hours::with_sun("sunset", "sunrise", place).unwrap();
+        let now: ZonedDateTime = format!("{now}[{zone}]").parse().unwrap();
+        let next = hours.next_change(&now);
+        assert!(next > now.timestamp());
+        let clock = next.to_zoned_datetime(now.time_zone().clone());
+        (
+            hours.contains(&now),
+            clock.strftime("%m-%d %H:%M").to_string(),
+        )
+    }
+
+    #[test]
+    fn hours_from_sunset_to_sunrise() {
+        let dark = |now| dark((38.8895, -77.0353), "America/New_York", now);
+        assert_eq!(dark("2026-12-24T16:50:00"), (false, "12-24 16:51".into()));
+        assert_eq!(dark("2026-12-24T16:52:00"), (true, "12-25 07:24".into()));
+        assert_eq!(dark("2026-12-25T00:00:00"), (true, "12-25 07:24".into()));
+        assert_eq!(dark("2026-12-25T07:26:00"), (false, "12-25 16:51".into()));
+        // One of them can be a time.
+        let place = Place::new(38.8895, -77.0353).unwrap();
+        let hours = Hours::with_sun("sunset", "23:00", place).unwrap();
+        assert!(hours.contains(&at("2026-12-24T22:59:59")));
+        assert!(!hours.contains(&at("2026-12-24T23:00:00")));
+        assert!(!hours.contains(&at("2026-12-24T12:00:00")));
+        let error = Hours::new("sunset", "23:00").unwrap_err();
+        assert!(error.contains("from is \"sunset\""), "{error}");
+    }
+
+    #[test]
+    fn near_the_poles_it_stays_dark_or_light() {
+        let dark = |now: &str| dark((69.6492, 18.9553), "Europe/Oslo", now).0;
+        for hour in ["00:00", "06:00", "11:59", "12:01", "18:00", "23:59"] {
+            assert!(dark(&format!("2026-12-24T{hour}:00")), "{hour}");
+            assert!(!dark(&format!("2027-06-21T{hour}:02")), "{hour}");
+        }
+        // The last night before the summer, and the first one after it.
+        assert!(!dark("2027-05-19T12:00:00") && !dark("2027-05-21T00:30:00"));
+        assert!(dark("2027-08-01T00:30:00"));
+        // The last day before the winter.
+        assert!(!dark("2026-11-24T11:30:00") && dark("2026-11-24T18:00:00"));
+        assert!(dark("2026-12-01T11:30:00"));
     }
 }

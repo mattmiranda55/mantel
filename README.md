@@ -150,6 +150,9 @@ screen = "off"            # turn the monitor off, or "dim"
 brightness = 30           # percent, only with "dim"
 ```
 
+`from` and `to` can also be `"sunset"` and `"sunrise"`, with the `latitude` and `longitude` of your place in the same
+section. `mantel config export` hides both.
+
 Turning the monitor off needs `wlopm`, which Raspberry Pi OS has. Elsewhere it is
 `sudo apt install wlopm`, and it works on Wayland desktops like labwc and Sway. The monitor comes back on
 when mantel stops. Not every monitor goes dark when its signal ends, so try it once.

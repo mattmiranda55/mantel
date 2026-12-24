@@ -3,6 +3,7 @@
 use crate::hours::Hours;
 use crate::modules::{KINDS, Kind, every_ms, whole_path};
 use crate::night::Light;
+use crate::sun;
 use crate::words::{self, Words};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -184,6 +185,9 @@ struct NightSettings {
     screen: NightScreen,
     /// In percent, for a dim screen.
     brightness: Option<f32>,
+    /// For hours that start or end with the sun.
+    latitude: Option<f64>,
+    longitude: Option<f64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -327,7 +331,18 @@ fn night(section: Table) -> Result<Night, String> {
             Light::Dim(1.0 - brightness / 100.0)
         }
     };
-    let hours = Hours::new(&s.from, &s.to).map_err(|e| format!("[night] {e}"))?;
+    let by_sun = [&s.from, &s.to].into_iter().find(|edge| {
+        let edge = edge.as_str();
+        edge == "sunrise" || edge == "sunset"
+    });
+    let hours = match (by_sun, s.latitude, s.longitude) {
+        (Some(_), Some(latitude), Some(longitude)) => sun::Place::new(latitude, longitude)
+            .and_then(|place| Hours::with_sun(&s.from, &s.to, place)),
+        (Some(edge), ..) => Err(format!("{edge:?} also needs latitude and longitude")),
+        (None, None, None) => Hours::new(&s.from, &s.to),
+        (None, ..) => Err("latitude and longitude are only for \"sunrise\" and \"sunset\"".into()),
+    };
+    let hours = hours.map_err(|e| format!("[night] {e}"))?;
     Ok(Night { hours, light })
 }
 
@@ -502,7 +517,8 @@ pub fn export(text: &str) -> Result<String, String> {
     let labelled = take_labelled(&mut plain, &enabled);
     for (name, value) in &mut file {
         match (kind(name), value) {
-            (None, value) => hide(value, &[]),
+            // `[night]` can have a place.
+            (None, value) => hide(value, &["latitude", "longitude"]),
             (Some(kind), Value::Table(section)) => {
                 let works = plain.get(name).is_some_and(|plain| builds(kind, plain));
                 for (key, value) in section.iter_mut() {
@@ -830,6 +846,22 @@ mod tests {
             (with("screen = 'dark'"), "unknown variant `dark`"),
             (read("from = '23:00'"), "missing field `to`"),
             (read("from = '23'\nto = '07:00'"), "from is \"23\""),
+            (
+                read("from = 'sunset'\nto = '07:00'"),
+                "\"sunset\" also needs",
+            ),
+            (
+                read("from = 'sunset'\nto = 'sunrise'\nlatitude = 10"),
+                "also needs latitude",
+            ),
+            (
+                with("latitude = 38.8895\nlongitude = -77.0353"),
+                "are only for",
+            ),
+            (
+                read("from = '22:00'\nto = 'sunrise'\nlatitude = 99\nlongitude = 0"),
+                "from -90 to 90",
+            ),
         ] {
             let error = settings.unwrap_err();
             assert!(
@@ -838,6 +870,11 @@ mod tests {
             );
         }
         assert!(error("night = 5").contains("[night]"));
+
+        let sun = "from = 'sunset'\nto = 'sunrise'\nlatitude = 12.5\nlongitude = -33.5";
+        assert_eq!(read(sun), Ok(Light::Off));
+        let shown = export(&format!("[modules]\nenabled = []\n[night]\n{sun}")).unwrap();
+        assert!(shown.contains("sunset") && !shown.contains("12.5") && !shown.contains("33.5"));
     }
 
     #[test]
