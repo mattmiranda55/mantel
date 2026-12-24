@@ -5,7 +5,7 @@ mod espn;
 use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, duration,
-    problem, settings,
+    problem, settings, twelve, white, yes,
 };
 use espn::{Game, Side, State, Team};
 use jiff::ZonedDateTime;
@@ -50,18 +50,6 @@ fn most_of_a_day() -> String {
 
 fn week() -> String {
     "168h".into()
-}
-
-fn yes() -> bool {
-    true
-}
-
-fn twelve() -> u8 {
-    12
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 struct Shown {

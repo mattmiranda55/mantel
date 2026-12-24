@@ -6,7 +6,9 @@ mod open_meteo;
 mod weather_gov;
 
 use super::fetch::Fetch;
-use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings};
+use super::{
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, white, yes,
+};
 use forecast::{Day, Forecast, Period, Units};
 use icons::Icons;
 use jiff::ZonedDateTime;
@@ -58,16 +60,8 @@ enum Layout {
     Stacked,
 }
 
-fn yes() -> bool {
-    true
-}
-
 fn three() -> usize {
     3
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 #[derive(Default, Deserialize)]
@@ -158,8 +152,7 @@ impl Module for Weather {
         }
         Update {
             changed: heard || due,
-            // A new forecast wakes the app itself.
-            wake: Wake::At(self.changes_at.unwrap_or(now.as_millisecond() + 60_000)),
+            wake: self.changes_at.map_or(Wake::Never, Wake::At),
         }
     }
 

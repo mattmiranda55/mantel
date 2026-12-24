@@ -99,6 +99,8 @@ pub enum Wake {
     WarmingUp,
     /// At a Unix time in milliseconds.
     At(i64),
+    /// Not until something arrives, which wakes the app itself.
+    Never,
 }
 
 /// Reads a module's own settings.
@@ -106,6 +108,20 @@ fn settings<T: DeserializeOwned>(section: Table) -> Result<T, String> {
     section
         .try_into()
         .map_err(|e: toml::de::Error| e.message().to_owned())
+}
+
+// Defaults that several modules share.
+
+fn white() -> String {
+    "#ffffff".into()
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn twelve() -> u8 {
+    12
 }
 
 fn color(hex: &str) -> Result<Color, String> {

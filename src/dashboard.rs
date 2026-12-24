@@ -208,8 +208,13 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed |= relit;
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
     let now_ms = now.timestamp().as_millisecond();
-    let mut wake = (loaded || turned || relit).then_some(Wake::At(now_ms + SETTLE_MS));
-    let mut wake_by = |new: Wake| wake = Some(wake.map_or(new, |soonest: Wake| soonest.min(new)));
+    let settles = loaded || turned || relit;
+    let mut wake = if settles {
+        Wake::At(now_ms + SETTLE_MS)
+    } else {
+        Wake::Never
+    };
+    let mut wake_by = |new: Wake| wake = wake.min(new);
     let turns_at = s.pages.turns_at.filter(|_| !s.dark);
     for at in turns_at.into_iter().chain(s.night.changes_at) {
         wake_by(Wake::At(at));
@@ -247,15 +252,15 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    let animating = wake == Some(Wake::Animating);
+    let animating = wake == Wake::Animating;
     if s.stats.animating && !animating {
         s.stats.finish(s.screen.stats);
         changed |= s.screen.stats;
     }
     s.stats.animating = animating;
     match wake {
-        Some(Wake::At(ms)) => tx.wake_at_unix(ms),
-        Some(Wake::Animating | Wake::WarmingUp) => {
+        Wake::At(ms) => tx.wake_at_unix(ms),
+        Wake::Animating | Wake::WarmingUp => {
             if animating {
                 s.stats.meter.borrow_mut().start_once();
             }
@@ -263,7 +268,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 .set(color(&s.screen.background).alpha(0.5 + (clock % 1.0) as f32 / 2.0));
             tx.wake_after(Duration::ZERO);
         }
-        None => {}
+        Wake::Never => {}
     }
     // While the monitor is off, a window can wait forever for its next frame.
     let off = s.dark && was_dark && s.power.is_some();

@@ -1,5 +1,7 @@
 //! Fetches things on a thread of its own, so that a slow network never holds up the screen.
 
+use super::OFFSET_MS;
+use jiff::Timestamp;
 use rune::Waker;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
@@ -10,6 +12,15 @@ use ureq::http::{Request, Uri};
 use ureq::{SendBody, middleware::MiddlewareNext};
 
 const RETRY: Duration = Duration::from_secs(60);
+
+/// How long to keep something back, because the clock is about to flip and drawing would slow it.
+fn hold(now_ms: i64) -> Duration {
+    let ms = match now_ms.rem_euclid(60_000) {
+        into @ 59_000.. => 60_000 - into + OFFSET_MS,
+        into => OFFSET_MS - into,
+    };
+    Duration::from_millis(ms.max(0).unsigned_abs())
+}
 
 /// The latest that a thread fetched. The thread stops when this is dropped.
 pub struct Fetch<T> {
@@ -23,7 +34,7 @@ pub struct Fetch<T> {
 
 impl<T: PartialEq + Send + 'static> Fetch<T> {
     /// Runs `fetch` now, then again after `every`, or sooner if it failed. `fetch` can also show a
-    /// value before it is done.
+    /// value before it is done. Nothing arrives while a minute turns.
     pub fn start(
         name: &str,
         waker: &Waker,
@@ -35,6 +46,7 @@ impl<T: PartialEq + Send + 'static> Fetch<T> {
         let waker = waker.clone();
         std::thread::spawn(move || {
             let tell = |what| {
+                std::thread::sleep(hold(Timestamp::now().as_millisecond()));
                 if send.send(what).is_ok() {
                     waker();
                 }
@@ -162,6 +174,13 @@ pub mod tests {
         let link = "https://x.test:81/a/b?c=1".parse().unwrap();
         let made_up = made_up("http://127.0.0.1:8099", &link);
         assert_eq!(made_up, "http://127.0.0.1:8099/x.test:81/a/b?c=1");
+    }
+
+    #[test]
+    fn nothing_arrives_as_a_minute_turns() {
+        let ms = |into: i64| hold(1_766_534_400_000 + into).as_millis();
+        assert_eq!([ms(0), ms(500), ms(2_000)], [2_000, 1_500, 0]);
+        assert_eq!([ms(58_999), ms(59_000), ms(59_900)], [0, 3_000, 2_100]);
     }
 
     #[test]

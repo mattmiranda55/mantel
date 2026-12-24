@@ -4,7 +4,7 @@ mod api;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings,
+    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
 };
 use api::{Api, Entity, State, Thing};
 use rune::{Color, El, TextStyle, col, el, row, text};
@@ -36,10 +36,6 @@ struct Settings {
 
 fn half_minute() -> String {
     "30s".into()
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 struct Home {
@@ -106,8 +102,7 @@ impl Module for Home {
         let wake = self.old_at.filter(|_| !old);
         Update {
             changed: heard || aged,
-            // What arrives wakes the app itself.
-            wake: Wake::At(wake.unwrap_or(now_ms + 3_600_000)),
+            wake: wake.map_or(Wake::Never, Wake::At),
         }
     }
 

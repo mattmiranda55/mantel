@@ -4,8 +4,7 @@ mod run;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, duration, every_ms, next_change,
-    problem, settings,
+    Kind, Look, Module, Poll, Update, Wake, color, duration, every_ms, problem, settings, white,
 };
 use jiff::SignedDuration;
 use run::{Command, Outcome, Stop};
@@ -19,11 +18,6 @@ pub const KIND: Kind = Kind {
     private: &["command"],
     build,
 };
-
-const MINUTE_MS: i64 = 60_000;
-
-/// New output waits from this far into a minute, because the clock is about to flip.
-const HOLD_MS: i64 = MINUTE_MS - 1_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -52,10 +46,6 @@ fn ten_seconds() -> String {
 
 fn one() -> usize {
     1
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 struct Script {
@@ -120,9 +110,7 @@ impl Module for Script {
                 })
             })
         });
-        let now_ms = cx.now.timestamp().as_millisecond();
-        let clear = (OFFSET_MS..HOLD_MS).contains(&now_ms.rem_euclid(MINUTE_MS));
-        let changed = clear && fetch.listen();
+        let changed = fetch.listen();
         if changed {
             let failure = match &fetch.value {
                 Some(Outcome::Failed { why, detail }) => Some((why, detail.as_deref())),
@@ -137,7 +125,7 @@ impl Module for Script {
         }
         Update {
             changed,
-            wake: Wake::At(next_change(now_ms, MINUTE_MS)),
+            wake: Wake::Never,
         }
     }
 
@@ -173,9 +161,6 @@ impl Module for Script {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::{Tx, Waker};
-    use std::sync::Arc;
-    use std::sync::mpsc::channel;
 
     #[test]
     fn bad_settings_are_refused() {
@@ -203,32 +188,5 @@ mod tests {
         assert_eq!(first_lines("\n\n  a \n\nb\nc\n", 3), "  a\n\nb");
         assert_eq!(first_lines("a\n\n\n", 9), "a");
         assert_eq!(first_lines("\n", 1), "");
-    }
-
-    #[test]
-    fn output_waits_while_a_minute_turns() {
-        let (woke, wakes) = channel();
-        let waker: Waker = Arc::new(move || woke.send(()).unwrap());
-        let mut script = build("command = 'echo hi'\nevery = '1h'".parse().unwrap()).unwrap();
-        let mut poll = |time: &str| {
-            let now = format!("2026-12-24T09:{time}Z[UTC]").parse().unwrap();
-            let update = script.poll(&mut Poll {
-                name: "script.a",
-                now: &now,
-                clock: 0.0,
-                tx: &mut Tx::default(),
-                waker: &waker,
-            });
-            let Wake::At(ms) = update.wake else {
-                panic!("nothing moves");
-            };
-            (update.changed, ms - now.timestamp().as_millisecond())
-        };
-        poll("29:59.5");
-        wakes.recv_timeout(Duration::from_secs(30)).unwrap();
-        assert_eq!(poll("29:59.5"), (false, 2_500));
-        assert_eq!(poll("30:01"), (false, 1_000));
-        assert_eq!(poll("30:02"), (true, 60_000));
-        assert_eq!(poll("30:03"), (false, 59_000));
     }
 }

@@ -5,7 +5,7 @@ mod ics;
 use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, problem,
-    settings,
+    settings, twelve, white,
 };
 use ics::{Event, Source};
 use jiff::{ToSpan, ZonedDateTime};
@@ -53,14 +53,6 @@ fn five() -> usize {
 
 fn year() -> i64 {
     365
-}
-
-fn twelve() -> u8 {
-    12
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 fn blue() -> String {

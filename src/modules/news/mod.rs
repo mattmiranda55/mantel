@@ -4,7 +4,8 @@ mod feeds;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings,
+    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
+    yes,
 };
 use feeds::{Feeds, Headline};
 use rune::{Color, El, TextStyle, col, el, text};
@@ -45,14 +46,6 @@ fn quarter_minute() -> String {
 
 fn two() -> usize {
     2
-}
-
-fn yes() -> bool {
-    true
-}
-
-fn white() -> String {
-    "#ffffff".into()
 }
 
 struct News {
