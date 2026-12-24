@@ -157,7 +157,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
     let settled = now.timestamp().as_millisecond() + SETTLE_MS;
     let mut wake = loaded.then_some(Wake::At(settled));

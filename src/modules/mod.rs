@@ -58,7 +58,7 @@ pub struct Look {
 }
 
 pub struct Poll<'a> {
-    pub now: &'a jiff::Zoned,
+    pub now: &'a jiff::ZonedDateTime,
     /// Seconds on Rune's clock, for animations.
     pub clock: f64,
     pub tx: &'a mut Tx,

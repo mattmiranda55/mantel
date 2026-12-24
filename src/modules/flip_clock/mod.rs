@@ -1,10 +1,10 @@
 //! `[flip-clock]`: a split-flap clock.
 
-pub mod cards;
+mod cards;
 
 use super::{Kind, Look, Module, Poll, Update, Wake, settings};
 use cards::{Digit, Faces, Hinge};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rune::{El, row};
 use serde::Deserialize;
 use std::time::Duration;
@@ -80,7 +80,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 
 impl FlipClock {
     /// Shows the time `at`, with a flip from the time before it that starts moving at `starts`.
-    fn update_digits(&mut self, at: &Zoned, starts: f64) -> bool {
+    fn update_digits(&mut self, at: &ZonedDateTime, starts: f64) -> bool {
         let shown = at.strftime(self.format).to_string();
         if self.digits.iter().map(|d| d.current).eq(shown.chars()) {
             return false;

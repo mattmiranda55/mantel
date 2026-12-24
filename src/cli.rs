@@ -1,6 +1,6 @@
 //! The commands.
 
-use crate::{bench, config, dashboard, service};
+use crate::{config, dashboard, service};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -20,11 +20,10 @@ Usage: mantel <command>
   uninstall       remove the service and this program, and keep the config
 
   run             open the dashboard from this terminal
-  bench           time several ways of drawing a flip (about 45 seconds)
 
 Options:
   --config FILE   use this config, for check, config export and run
-  --windowed      open in a window, for run and bench
+  --windowed      open in a window, for run
 
 The dashboard rereads its config whenever you save it. Esc or q closes it.";
 
@@ -49,9 +48,6 @@ enum Command {
     Uninstall,
     Run {
         config: Option<PathBuf>,
-        windowed: bool,
-    },
-    Bench {
         windowed: bool,
     },
 }
@@ -90,7 +86,6 @@ fn parse(args: &[String]) -> Result<Command, String> {
             let config = config.clone();
             (Command::Run { config, windowed }, [true, true, false])
         }
-        ["bench"] => (Command::Bench { windowed }, [false, true, false]),
         _ => return Err(format!("there is no command {:?}", words.join(" "))),
     };
     let given = [
@@ -190,10 +185,6 @@ pub fn main(args: &[String]) -> Result<(), String> {
         Command::Run { config, windowed } => {
             needs_desktop()?;
             dashboard::run(or_default(config)?, !windowed);
-        }
-        Command::Bench { windowed } => {
-            needs_desktop()?;
-            bench::run(!windowed);
         }
     }
     Ok(())

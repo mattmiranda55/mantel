@@ -5,8 +5,8 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. `update`, multiple
-pages and `install.sh` are not built yet.
+far are `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. `update` and
+multiple pages are not built yet.
 
 ## Why it exists
 
@@ -31,9 +31,9 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   off.
   - To come: one that shows the output of any script.
   - Let the user pick which parts of a module to show.
-- **Install:** `curl -fsSL https://<site>/install.sh | bash`. It downloads the latest GitHub release,
+- **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
-  The script lives in this repo and the site serves it. No `.deb` and no apt repo.
+  There is no site yet, so the README links to the script on GitHub. No `.deb` and no apt repo.
 - Keep fetching data separate from drawing it, so that Rune could be replaced.
 
 ```toml
@@ -92,18 +92,21 @@ location in them. Mask those before printing anything from there.
 
 Pi 4, 64-bit Raspberry Pi OS desktop (Wayland, `wayland-0`), 1920x1080 monitor, no touchscreen.
 
-Measured on it with `mantel bench`:
+Measured on it, for one flipping digit at 1080p:
 
-| Case | fps | |
-|---|---|---|
-| `floor` | 60 | one small square moves |
-| `flip` | 60 | one digit flips, as the clock draws it |
-| `flip x4` | 44 | all four digits flip at once, as at 10:00 |
-| `turn` | 52 | flaps turned with `live_rotate_x` |
-| `turn+shade` | 38 | the same, darkened with `live_opacity` |
-| `repaint` | 40 | the whole screen changes every frame |
+| Case | fps |
+|---|---|
+| one digit flips, as the clock draws it | 60 |
+| all four digits flip at once, as at 10:00 | 44 |
+| flaps turned in 3D with `live_rotate_x` | 52 |
+| the same, darkened with `live_opacity` | 38 |
+| the whole screen changes every frame | 40 |
 
-`RUNE_PRESENT_MODE=mailbox` changes nothing. At rest the app uses under 1% CPU and about 104 MB.
+The owner's full layout flips at 60 fps with 120 MB of memory. At rest it uses under 1% CPU.
+`RUNE_PRESENT_MODE=mailbox` changes nothing.
+
+To measure, set `stats = true` under `[screen]` and read `mantel logs`. It logs the worst flip of each
+minute with CPU, memory and temperature.
 
 What it took to reach 60 fps:
 
@@ -119,14 +122,14 @@ What it took to reach 60 fps:
   `flip_clock/mod.rs`). Return `Wake::WarmingUp` for this.
 - **Don't let anything reach zero height or opacity during an animation.** Rune drops it from the draw
   list, which redraws a much bigger area when it goes and when it comes back.
-- **Check the real clock as well as the bench.** The bench never rests, so it missed the warm-up problem.
+- **Measure the real clock.** A test that never rests misses the warm-up problem.
 - **Wait for `capture_subtree` with the app's `Waker`.** With `tx.wake_after` it may never arrive.
 - **Don't animate anything that needs an offscreen layer.** That includes 3D rotation and `scale_xy`,
   and here `live_opacity` too. `live_offset`, `live_w_frac` and `live_h_frac` don't use layers.
 - **Don't animate the whole screen.** Full-screen fades and slides between pages will be choppy.
 - **The first start on a new Pi shows nothing for almost four minutes** (228 s measured), while the graphics
-  driver compiles Rune's shaders into `~/.cache/mesa_shader_cache`. Later starts take a second. Sort
-  this out before the release, or at least say so in `install.sh`.
+  driver compiles Rune's shaders into `~/.cache/mesa_shader_cache`. Later starts take a second.
+  `install.sh` warns about it.
 - Measure any new kind of animation on the Pi. Software rendering on a PC hides these costs.
 
 ## Next steps
@@ -134,7 +137,8 @@ What it took to reach 60 fps:
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
 2. Multiple pages.
-3. Release: GitHub Actions builds, `install.sh`, `update`, docs, example layouts.
+3. `update`, example layouts and modules that other people would want.
+4. A faster first start.
 
 ## Working on it
 
@@ -154,20 +158,19 @@ On the Pi:
 ```sh
 ~/.local/bin/mantel logs
 ~/.local/bin/mantel stop
-WAYLAND_DISPLAY=wayland-0 ~/.local/bin/mantel bench
 ~/.local/bin/mantel start
 ```
 
-Stop the service before a bench. The service starts before the desktop does, so it fails and retries
-every two seconds until `WAYLAND_DISPLAY` is set. MagicMirror runs under pm2 on the same Pi and has to be stopped too.
+The service starts before the desktop does, so it fails and retries
+every two seconds until `WAYLAND_DISPLAY` is set. MagicMirror is still on the same Pi, but turned off.
 
 The SSH host is private and this repo is public. Keep it in `CLAUDE.local.md`, which is gitignored,
 along with anything else personal. Never commit addresses, locations, calendar links or keys.
 
 ### Rune
 
-- It is pre-release and pinned to one commit in `Cargo.toml`. Bump it only on purpose, then rerun
-  the bench on the Pi. It doesn't take pull requests, only issues.
+- It is pre-release and pinned to one commit in `Cargo.toml`. Bump it only on purpose, then measure
+  a flip on the Pi. It doesn't take pull requests, only issues.
 - `docs/api-index.md` in its repo lists every API with source locations. Grep it before guessing.
 - It has no webview on Linux and needs a running desktop or compositor.
 - Without a GPU it skips 3D rotation. To test GPU drawing on a Linux machine that has none, install
@@ -183,6 +186,17 @@ git config user.name mattmiranda55
 git config user.email 92895725+mattmiranda55@users.noreply.github.com
 ```
 
-Push to `main` for now. There are no tagged releases yet.
+Push to `main` for now.
+
+### Releases
+
+`.github/workflows/ci.yml` lints and tests every push. To release, set `version` in `Cargo.toml`, run
+`cargo check` so that `Cargo.lock` follows, push, then push a tag of the same version. `release.yml`
+checks that they match, builds for the Pi and publishes it. A version with a dash, like `0.2.0-beta.1`,
+becomes a pre-release.
+
+```sh
+git tag v0.2.0-beta.1 && git push origin v0.2.0-beta.1
+```
 
 The owner likes short, direct explanations.

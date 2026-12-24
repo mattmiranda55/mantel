@@ -7,7 +7,7 @@ use super::fetch::Fetch;
 use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings};
 use forecast::{Day, Forecast, Period, Source};
 use icons::Icons;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -82,7 +82,7 @@ struct Weather {
     today: bool,
     layout: Layout,
     color: Color,
-    now: Zoned,
+    now: ZonedDateTime,
     /// When the forecast on screen has to move on to the next hour or day.
     changes_at: Option<i64>,
 }
@@ -111,7 +111,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         today: s.today,
         layout: s.layout,
         color: color(&s.color)?,
-        now: Zoned::default(),
+        now: ZonedDateTime::default(),
         changes_at: None,
     }))
 }

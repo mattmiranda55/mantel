@@ -1,7 +1,7 @@
 //! `[date]`: the date, or anything else a time format can say.
 
 use super::{Kind, Look, Module, Poll, Update, Wake, color, settings};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::fmt::strtime;
 use rune::{Color, El, TextStyle, text};
 use serde::Deserialize;
@@ -42,10 +42,10 @@ struct Date {
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let s: Settings = settings(section)?;
     let (format, color) = (s.format, color(&s.color)?);
-    let show = |at: &Zoned| {
+    let show = |at: &ZonedDateTime| {
         strtime::format(&format, at).map_err(|e| format!("format {format:?} does not work: {e}"))
     };
-    let minute = Zoned::default();
+    let minute = ZonedDateTime::default();
     let second_later = &minute + Duration::from_secs(1);
     let step = if show(&minute)? == show(&second_later)? {
         60_000

@@ -1,0 +1,61 @@
+# Builds and publishes a release when a tag like v0.1.0 or v0.1.0-beta.1 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the tag with the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || {
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"
+            exit 1
+          }
+      - name: Install zig
+        run: |
+          python3 -m venv ~/zig
+          ~/zig/bin/pip install --quiet ziglang==0.17.1 cargo-zigbuild==0.25.1
+          echo "$HOME/zig/bin" >> "$GITHUB_PATH"
+      # 2.31 is the oldest glibc the program will run on.
+      - run: cargo zigbuild --release --locked --target aarch64-unknown-linux-gnu.2.31
+      - name: Try the program
+        run: |
+          export HOME=$(mktemp -d)
+          mantel=$GITHUB_WORKSPACE/target/aarch64-unknown-linux-gnu/release/mantel
+          [ "v$("$mantel" --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME" ]
+          "$mantel" init
+          "$mantel" check
+      - name: Pack it
+        run: |
+          file=mantel-aarch64-linux.tar.gz
+          mkdir dist
+          tar czf "dist/$file" -C target/aarch64-unknown-linux-gnu/release mantel
+          cd dist && sha256sum "$file" > "$file.sha256"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--verify-tag --generate-notes --title "$GITHUB_REF_NAME")
+          if [[ $GITHUB_REF_NAME == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${options[@]}" --repo "$GITHUB_REPOSITORY" dist/*

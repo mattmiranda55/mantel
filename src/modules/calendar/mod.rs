@@ -8,7 +8,7 @@ use super::{
     settings,
 };
 use ics::{Event, Source};
-use jiff::{ToSpan, Zoned};
+use jiff::{ToSpan, ZonedDateTime};
 use rune::{Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
@@ -78,7 +78,7 @@ struct Events {
     count: usize,
     time_format: &'static str,
     color: Color,
-    now: Zoned,
+    now: ZonedDateTime,
     /// When an event starts or ends, or the day does.
     changes_at: i64,
 }
@@ -110,17 +110,17 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         count: s.events,
         time_format: clock_format(s.hours)?,
         color: color(&s.color)?,
-        now: Zoned::default(),
+        now: ZonedDateTime::default(),
         changes_at: 0,
     }))
 }
 
 /// Says when an event is, or when it ends if it has started.
-fn when(event: &Event, now: &Zoned, time_format: &str) -> String {
+fn when(event: &Event, now: &ZonedDateTime, time_format: &str) -> String {
     let zone = now.time_zone();
     let today = now.date();
-    let start = event.start.to_zoned(zone.clone());
-    let end = event.end.to_zoned(zone.clone());
+    let start = event.start.to_zoned_datetime(zone.clone());
+    let end = event.end.to_zoned_datetime(zone.clone());
     if event.start > now.timestamp() {
         let day = day_name(start.date(), today);
         return if event.all_day {
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn times_are_short() {
-        let now: Zoned = "2026-12-24T09:30:00[America/New_York]".parse().unwrap();
+        let now: ZonedDateTime = "2026-12-24T09:30:00[America/New_York]".parse().unwrap();
         let say = |start: &str, end: &str, all_day: bool| {
             let at = |time: &str| format!("2026-{time}:00-05:00").parse().unwrap();
             let event = Event {

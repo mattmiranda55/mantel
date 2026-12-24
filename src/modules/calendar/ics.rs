@@ -11,7 +11,7 @@ use calcard::icalendar::{
 use calcard::{Entry, Parser};
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, ToSpan, Zoned};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use std::collections::HashMap;
 use ureq::Agent;
 
@@ -59,13 +59,17 @@ impl Source {
                 body.read_to_vec()
             })
             .map_err(|e| format!("cannot get the calendar from {name}: {e}"))?;
-        events(&String::from_utf8_lossy(&text), &Zoned::now(), self.days)
-            .map_err(|e| format!("{name}: {e}"))
+        events(
+            &String::from_utf8_lossy(&text),
+            &ZonedDateTime::now(),
+            self.days,
+        )
+        .map_err(|e| format!("{name}: {e}"))
     }
 }
 
 /// The events that aren't over at `now`, up to `days` later, soonest first.
-fn events(text: &str, now: &Zoned, days: i64) -> Result<Vec<Event>, String> {
+fn events(text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<Event>, String> {
     let zone = now.time_zone();
     let name = zone.iana_name().ok_or("this machine has no time zone")?;
     let default: Tz = name
@@ -212,7 +216,9 @@ fn read(
         let (start, end) = if all_day {
             let day = |date: String| -> Result<Timestamp, String> {
                 let date: Date = date.parse().map_err(|e| format!("{date}: {e}"))?;
-                let start = date.to_zoned(zone.clone()).map_err(|e| e.to_string())?;
+                let start = date
+                    .to_zoned_datetime(zone.clone())
+                    .map_err(|e| e.to_string())?;
                 Ok(start.timestamp())
             };
             let first = event.start.naive_local().date();
@@ -244,10 +250,10 @@ mod tests {
 
     fn show(parts: &str, now: &str, days: i64) -> Vec<String> {
         let text = format!("BEGIN:VCALENDAR\nVERSION:2.0\n{parts}\nEND:VCALENDAR\n");
-        let now: Zoned = format!("{now}[America/New_York]").parse().unwrap();
+        let now: ZonedDateTime = format!("{now}[America/New_York]").parse().unwrap();
         let events = events(&text.replace('\n', "\r\n"), &now, days).unwrap();
         let events = events.iter().map(|e| {
-            let start = e.start.to_zoned(now.time_zone().clone());
+            let start = e.start.to_zoned_datetime(now.time_zone().clone());
             let format = if e.all_day { "%m-%d" } else { "%m-%d %H:%M" };
             format!("{} {}", start.strftime(format), e.title)
         });

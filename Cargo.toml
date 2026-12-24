@@ -1,6 +1,6 @@
 [package]
 name = "mantel"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.99"
 description = "A customizable always-on dashboard for the Raspberry Pi"
@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 calcard = { version = "0.3.14", default-features = false }
 feed-rs = "3.1"
-jiff = "0.2"
+jiff = "1.1"
 # Rune is pre-release and has no stable versions, so it is pinned to one `dev` commit.
 rune = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
 rusty-s3 = "0.12"

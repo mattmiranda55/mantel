@@ -3,17 +3,28 @@
 A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is at an early stage: the modules are a flip clock, the date, weather, news
-headlines, calendars, sports scores and pictures from a bucket. There is no release to install yet.
+It is in beta. The modules are a flip clock, the date, weather, news headlines, calendars, sports scores
+and pictures from a bucket.
+
+## Install
+
+It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop. It is tested on a Pi 4.
 
 ```sh
-cargo build --release
-target/release/mantel init    # writes ~/.config/mantel.toml
-target/release/mantel run     # Esc or q closes it
+curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/main/install.sh | bash
 ```
 
-`mantel start` runs it as a systemd user service instead, now and at every login. `mantel help` lists
-the other commands.
+This puts the newest release in `~/.local/bin` and writes `~/.config/mantel.toml` if you have none. Run
+it again to update. Then show the dashboard:
+
+```sh
+mantel start
+```
+
+The screen stays black for about four minutes the first time, while the Pi prepares its graphics.
+
+`mantel start` runs it as a systemd user service, now and at every login. `mantel help` lists the other
+commands.
 
 ## Config
 
@@ -154,3 +165,12 @@ buckets outside R2, also set `region`. JPEG, PNG and WebP pictures work. New one
 
 Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and
 keeps the last layout that worked.
+
+## Building it
+
+```sh
+cargo run --release -- run --windowed --config src/starter.toml    # Esc or q closes it
+```
+
+Don't build it on a Pi, which runs out of memory. `scripts/deploy.sh` builds it on another computer and
+installs it over SSH.

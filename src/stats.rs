@@ -20,14 +20,10 @@ pub struct Flip {
 impl Meter {
     pub fn start_once(&mut self) {
         if !self.active {
-            self.start();
+            self.active = true;
+            self.drawn.clear();
+            self.presented.clear();
         }
-    }
-
-    pub fn start(&mut self) {
-        self.active = true;
-        self.drawn.clear();
-        self.presented.clear();
     }
 
     pub fn drawn(&mut self, at: Instant) {

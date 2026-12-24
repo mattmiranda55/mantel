@@ -8,7 +8,7 @@ use super::{
     problem, settings,
 };
 use espn::{Game, Side, State, Team};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rune::{Align, Color, El, Image, ImageCache, SurfaceFit, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::cell::RefCell;
@@ -77,7 +77,7 @@ struct Sports {
     cache: Option<ImageCache>,
     /// By file and by width in pixels.
     drawn: RefCell<HashMap<(PathBuf, u32), Image>>,
-    now: Zoned,
+    now: ZonedDateTime,
     /// Midnight, when "Tomorrow" turns into "Today".
     changes_at: i64,
 }
@@ -102,7 +102,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         color: color(&s.color)?,
         cache: None,
         drawn: RefCell::default(),
-        now: Zoned::default(),
+        now: ZonedDateTime::default(),
         changes_at: 0,
     }))
 }
@@ -224,7 +224,7 @@ impl Sports {
     }
 
     fn starts(&self, game: &Game) -> String {
-        let start = game.start.to_zoned(self.now.time_zone().clone());
+        let start = game.start.to_zoned_datetime(self.now.time_zone().clone());
         let day = day_name(start.date(), self.now.date());
         if game.time_known {
             format!("{day} {}", start.strftime(self.time_format))

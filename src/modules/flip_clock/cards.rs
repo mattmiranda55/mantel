@@ -61,7 +61,7 @@ impl Hinge {
 }
 
 /// The top flap falls toward the viewer for the first half, then the bottom flap lands.
-pub fn angles(progress: f32) -> (f32, f32) {
+fn angles(progress: f32) -> (f32, f32) {
     let p = progress.clamp(0.0, 1.0);
     let fall = (p * 2.0).min(1.0);
     let land = (p * 2.0 - 1.0).max(0.0);
@@ -81,18 +81,18 @@ fn darkness(angle: f32) -> f32 {
     (SHADE * angle.abs() / FRAC_PI_2).max(LEAST)
 }
 
-pub fn shade(angle: f32) -> Color {
+fn shade(angle: f32) -> Color {
     Color::BLACK.alpha(darkness(angle))
 }
 
 /// The card under the same shadow as `shade`, already mixed.
-pub fn card_color(angle: f32) -> Color {
+fn card_color(angle: f32) -> Color {
     let [r, g, b] = CARD.map(|c| (c as f32 * (1.0 - darkness(angle))).round() as u8);
     color(&format!("#{r:02x}{g:02x}{b:02x}"))
 }
 
 #[derive(Clone, Copy)]
-pub enum Half {
+enum Half {
     Top,
     Bottom,
 }
@@ -105,7 +105,7 @@ fn radius(h: f32) -> f32 {
     h * 0.07
 }
 
-pub fn corners(which: Half, h: f32) -> [f32; 4] {
+fn corners(which: Half, h: f32) -> [f32; 4] {
     let r = radius(h);
     match which {
         Half::Top => [r, r, 0.0, 0.0],
@@ -114,7 +114,7 @@ pub fn corners(which: Half, h: f32) -> [f32; 4] {
 }
 
 /// The largest style whose digits all fit on a card.
-pub fn digit_style(font: Family, w: f32, h: f32) -> TextStyle {
+fn digit_style(font: Family, w: f32, h: f32) -> TextStyle {
     let style = TextStyle::new(h * 0.82, 600.0)
         .features("'tnum' 1")
         .family(font);
@@ -129,7 +129,7 @@ pub fn digit_style(font: Family, w: f32, h: f32) -> TextStyle {
 }
 
 /// A digit drawn as text in the middle of a card.
-pub fn glyph(ch: char, style: TextStyle, w: f32, h: f32) -> El {
+fn glyph(ch: char, style: TextStyle, w: f32, h: f32) -> El {
     text(ch.to_string())
         .font(style)
         .color(color(INK))
