@@ -2,6 +2,7 @@
 
 use crate::hours::Hours;
 use crate::modules::{KINDS, Kind, every_ms};
+use crate::night::Light;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
@@ -19,6 +20,14 @@ pub struct Config {
     pub pages: Vec<Page>,
     /// How long a page stays, in milliseconds.
     pub every_ms: i64,
+    pub night: Option<Night>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Night {
+    pub hours: Hours,
+    /// What it does to the screen.
+    pub light: Light,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -161,6 +170,25 @@ fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NightSettings {
+    from: String,
+    to: String,
+    #[serde(default)]
+    screen: NightScreen,
+    /// In percent, for a dim screen.
+    brightness: Option<f32>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum NightScreen {
+    #[default]
+    Off,
+    Dim,
+}
+
 /// Whether a name can be a label or a page.
 fn is_name(name: &str) -> bool {
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
@@ -277,6 +305,27 @@ fn pages(mut section: Table) -> Result<(i64, Vec<Page>), String> {
     Ok((every_ms, pages.collect::<Result<_, _>>()?))
 }
 
+fn night(section: Table) -> Result<Night, String> {
+    let s: NightSettings = self::section("night", section)?;
+    let light = match (s.screen, s.brightness) {
+        (NightScreen::Off, None) => Light::Off,
+        (NightScreen::Off, Some(_)) => {
+            return Err("[night] brightness also needs screen = \"dim\"".into());
+        }
+        (NightScreen::Dim, brightness) => {
+            let brightness = brightness.unwrap_or(30.0);
+            if !(5.0..=95.0).contains(&brightness) {
+                return Err(format!(
+                    "[night] brightness is {brightness}, but goes from 5 to 95"
+                ));
+            }
+            Light::Dim(1.0 - brightness / 100.0)
+        }
+    };
+    let hours = Hours::new(&s.from, &s.to).map_err(|e| format!("[night] {e}"))?;
+    Ok(Night { hours, light })
+}
+
 /// Every module that is used, once, each after the section that enables it.
 fn used(everywhere: Vec<String>, pages: &[Page]) -> Result<Vec<(String, String)>, String> {
     let pages = pages
@@ -317,6 +366,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
             return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
         }
     }
+    let night = take(&mut file, "night")?.map(night).transpose()?;
     let (every_ms, pages) = pages(take(&mut file, "pages")?.unwrap_or_default())?;
     let everywhere = match take(&mut file, "modules")? {
         Some(modules) => section::<Modules>("modules", modules)?.enabled,
@@ -365,6 +415,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
         modules: entries,
         pages,
         every_ms,
+        night,
     })
 }
 
@@ -735,6 +786,38 @@ mod tests {
         assert!(error("[pages]\nevery = '1m'").contains("no [modules] section"));
         assert!(error("[modules]").contains("missing field `enabled`"));
         assert!(error("pages = 1").contains("[pages]"));
+    }
+
+    #[test]
+    fn a_night_has_hours_and_a_light() {
+        let read = |settings: &str| {
+            let text = format!("[modules]\nenabled = []\n[night]\n{settings}");
+            assert!(parse(&text).is_err() || export(&text).unwrap().contains("[night]"));
+            parse(&text).map(|config| config.night.unwrap().light)
+        };
+        let hours = "from = '23:00'\nto = '07:00'\n";
+        let with = |more: &str| read(&format!("{hours}{more}"));
+        assert_eq!(with(""), Ok(Light::Off));
+        assert_eq!(with("screen = 'dim'"), Ok(Light::Dim(0.7)));
+        assert_eq!(
+            with("screen = 'dim'\nbrightness = 75"),
+            Ok(Light::Dim(0.25))
+        );
+        for (settings, says) in [
+            (with("brightness = 30"), "needs screen = \"dim\""),
+            (with("screen = 'dim'\nbrightness = 4"), "from 5 to 95"),
+            (with("screen = 'dim'\nbrightness = nan"), "from 5 to 95"),
+            (with("screen = 'dark'"), "unknown variant `dark`"),
+            (read("from = '23:00'"), "missing field `to`"),
+            (read("from = '23'\nto = '07:00'"), "from is \"23\""),
+        ] {
+            let error = settings.unwrap_err();
+            assert!(
+                error.starts_with("[night] ") && error.contains(says),
+                "{error}"
+            );
+        }
+        assert!(error("night = 5").contains("[night]"));
     }
 
     #[test]

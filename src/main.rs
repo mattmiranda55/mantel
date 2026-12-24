@@ -8,6 +8,7 @@ mod dashboard;
 mod hours;
 mod layouts;
 mod modules;
+mod night;
 mod pages;
 mod service;
 mod stats;

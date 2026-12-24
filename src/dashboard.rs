@@ -2,6 +2,7 @@
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::modules::{Look, Module, Poll, Wake};
+use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use jiff::ZonedDateTime;
@@ -42,6 +43,7 @@ struct State {
     /// Lowest layer first.
     modules: Vec<Shown>,
     pages: Pages,
+    night: Watch,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
     /// Why the config on disk is not the one on screen.
@@ -158,8 +160,9 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
         })
         .collect();
     s.modules.sort_by_key(|shown| shown.entry.place.layer);
-    s.pages
-        .load(config.pages, config.every_ms, &ZonedDateTime::now());
+    let now = ZonedDateTime::now();
+    s.pages.load(config.pages, config.every_ms, &now);
+    s.night.load(config.night, &now);
     s.screen = config.screen;
     Ok(())
 }
@@ -178,11 +181,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let now = ZonedDateTime::now();
     let turned = s.pages.turn_if_due(&now);
     changed |= turned;
+    changed |= s.night.look_if_due(&now);
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
     let now_ms = now.timestamp().as_millisecond();
     let mut wake = (loaded || turned).then_some(Wake::At(now_ms + SETTLE_MS));
     let mut wake_by = |new: Wake| wake = Some(wake.map_or(new, |soonest: Wake| soonest.min(new)));
-    if let Some(at) = s.pages.turns_at {
+    for at in s.pages.turns_at.into_iter().chain(s.night.changes_at) {
         wake_by(Wake::At(at));
     }
     for shown in &mut s.modules {
@@ -376,6 +380,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(modules)
         .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick));
 
+    if let Light::Dim(black) = s.night.light {
+        page = page.child(
+            el().absolute(0.0, 0.0)
+                .size(w, h)
+                .fill(Color::BLACK.alpha(black)),
+        );
+    }
     if s.screen.stats {
         let gpu = cx
             .gpu_adapter_info()
@@ -423,6 +434,7 @@ impl State {
             screen: Screen::default(),
             modules: Vec::new(),
             pages: Pages::default(),
+            night: Watch::default(),
             error: None,
             fonts: HashMap::new(),
             first_text,

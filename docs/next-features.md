@@ -239,8 +239,8 @@ how the features before them were done.
 - [x] 2.6 README and an example layout
 
 **3. Night**
-- [ ] 3.1 Read `[night]` from the config
-- [ ] 3.2 Dim
+- [x] 3.1 Read `[night]` from the config
+- [x] 3.2 Dim
 - [ ] 3.3 Turn the monitor off and on
 
 **4. Home Assistant**
