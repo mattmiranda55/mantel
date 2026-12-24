@@ -1,0 +1,41 @@
+# For a side monitor on a desk: a smaller clock and the date, with weather and headlines.
+# To make it yours, change the location and the feeds.
+
+[modules]
+enabled = ["flip-clock", "date", "weather", "news"]
+
+[flip-clock]
+x = "6%"
+y = "13%"
+size = "26%"
+anchor = "top-left"
+hours = 12
+
+[date]
+x = "6%"
+y = "43.5%"
+size = "5%"
+anchor = "top-left"
+format = "%A, %B %-d"
+
+[weather]
+x = "94%"
+y = "13%"
+size = "14.5%"
+anchor = "top-right"
+width = "36%"
+latitude = 38.8895        # your location
+longitude = -77.0353
+units = "imperial"        # or "metric"
+days = 5
+layout = "stacked"
+
+[news]
+x = "6%"
+y = "87%"
+size = "5%"
+anchor = "bottom-left"
+width = "88%"
+feeds = ["https://feeds.npr.org/1001/rss.xml"]
+every = "30s"
+lines = 2

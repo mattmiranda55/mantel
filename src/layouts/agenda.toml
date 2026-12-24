@@ -1,0 +1,47 @@
+# For a kitchen or a hallway: a long list of what is coming up, by the time and the weather.
+# To make it yours, change the calendar links and the location.
+
+[modules]
+enabled = ["calendar", "flip-clock", "date", "weather"]
+
+[calendar]
+x = "3%"
+y = "5.3%"
+size = "3.32%"
+anchor = "top-left"
+width = "55%"
+card = true
+title = "COMING UP"
+events = 14
+hours = 12
+# Your calendars' ICS links, from iCloud, Google or Outlook. This one has the public holidays.
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+]
+
+[flip-clock]
+x = "79%"
+y = "5.3%"
+size = "20.6%"
+anchor = "top"
+hours = 12
+
+[date]
+x = "79%"
+y = "35.2%"
+size = "3.6%"
+format = "%A, %B %-d"
+
+[weather]
+x = "61%"
+y = "94.7%"
+size = "14%"
+anchor = "bottom-left"
+width = "36%"
+card = true
+title = "WEATHER"
+latitude = 38.8895        # your location
+longitude = -77.0353
+units = "imperial"        # or "metric"
+days = 5
+layout = "stacked"

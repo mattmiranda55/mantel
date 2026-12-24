@@ -5,6 +5,7 @@
 mod cli;
 mod config;
 mod dashboard;
+mod layouts;
 mod modules;
 mod service;
 mod stats;

@@ -1,15 +1,16 @@
 //! The commands.
 
-use crate::{config, dashboard, service};
+use crate::{config, dashboard, layouts, service};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "\
+pub const HELP: &str = "\
 An always-on dashboard.
 
 Usage: mantel <command>
 
-  init            write a starter config to ~/.config/mantel.toml
+  init [LAYOUT]   write a config to ~/.config/mantel.toml: a clock and the date,
+                  or one of the layouts below
   start           run the dashboard now and at every login
   stop            stop it until the next login
   reload          check the config, then restart the dashboard
@@ -21,6 +22,11 @@ Usage: mantel <command>
 
   run             open the dashboard from this terminal
 
+Layouts:
+  family          weather, events and games over a large clock, and headlines
+  desk            a smaller clock with weather and headlines, for a side monitor
+  agenda          a long list of events beside the time and the weather
+
 Options:
   --config FILE   use this config, for check, config export and run
   --windowed      open in a window, for run
@@ -31,7 +37,9 @@ The dashboard rereads its config whenever you save it. Esc or q closes it.";
 enum Command {
     Help,
     Version,
-    Init,
+    Init {
+        layout: Option<String>,
+    },
     Start,
     Stop,
     Reload,
@@ -67,7 +75,11 @@ fn parse(args: &[String]) -> Result<Command, String> {
     let (command, used) = match words[..] {
         [] | ["help" | "--help" | "-h"] => (Command::Help, [false; 3]),
         ["--version" | "-V"] => (Command::Version, [false; 3]),
-        ["init"] => (Command::Init, [false; 3]),
+        ["init"] => (Command::Init { layout: None }, [false; 3]),
+        ["init", layout] => {
+            let layout = Some(layout.into());
+            (Command::Init { layout }, [false; 3])
+        }
         ["start"] => (Command::Start, [false; 3]),
         ["stop"] => (Command::Stop, [false; 3]),
         ["reload"] => (Command::Reload, [false; 3]),
@@ -127,9 +139,12 @@ fn check(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))
 }
 
-fn init(path: &Path) -> Result<(), String> {
+fn init(path: &Path, text: &str) -> Result<(), String> {
     let cannot = |e: std::io::Error| match e.kind() {
-        ErrorKind::AlreadyExists => format!("{} is already there", path.display()),
+        ErrorKind::AlreadyExists => format!(
+            "{} is already there. Rename it first if you want a new one",
+            path.display()
+        ),
         _ => format!("cannot write {}: {e}", path.display()),
     };
     std::fs::create_dir_all(path.parent().expect("the config is in a folder")).map_err(cannot)?;
@@ -139,7 +154,7 @@ fn init(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(path).map_err(cannot)?;
-    file.write_all(config::STARTER.as_bytes()).map_err(cannot)
+    file.write_all(text.as_bytes()).map_err(cannot)
 }
 
 pub fn main(args: &[String]) -> Result<(), String> {
@@ -148,9 +163,10 @@ pub fn main(args: &[String]) -> Result<(), String> {
     match command {
         Command::Help => println!("{HELP}"),
         Command::Version => println!("mantel {}", env!("CARGO_PKG_VERSION")),
-        Command::Init => {
+        Command::Init { layout } => {
+            let text = layout.map_or(Ok(config::STARTER), |name| layouts::find(&name))?;
             let path = default_config()?;
-            init(&path)?;
+            init(&path, text)?;
             println!("Wrote {}. Run `mantel start` to show it.", path.display());
         }
         Command::Start => {
@@ -220,6 +236,9 @@ mod tests {
             command("config export --config a.toml"),
             Ok(Command::Export { config })
         );
+        assert_eq!(command("init"), Ok(Command::Init { layout: None }));
+        let layout = Some("desk".into());
+        assert_eq!(command("init desk"), Ok(Command::Init { layout }));
         let config = Some("a.toml".into());
         let run = Command::Run {
             config,
@@ -230,6 +249,7 @@ mod tests {
             "nope",
             "config",
             "start now",
+            "init family desk",
             "check --config",
             "start --windowed",
             "--nope",
@@ -244,11 +264,11 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let folder = std::env::temp_dir().join(format!("mantel-init-{}", std::process::id()));
         let path = folder.join("mantel.toml");
-        init(&path).unwrap();
+        init(&path, config::STARTER).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         std::fs::write(&path, "mine").unwrap();
-        assert!(init(&path).unwrap_err().contains("already there"));
+        assert!(init(&path, "new").unwrap_err().contains("already there"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
         std::fs::remove_dir_all(folder).unwrap();
     }
