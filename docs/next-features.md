@@ -213,7 +213,7 @@ The choices that shape the work. The owner may have changed some of these, so go
 | 4 | What does the night setting do? | Turns the monitor off, or dims it |
 | 5 | Which smart home system? | Home Assistant, over its REST API, only reading |
 | 6 | Where does the to-do list come from? | A text file on the Pi. No accounts |
-| 7 | Spotify, stocks, traffic? | No modules. They need accounts or paid keys. Home Assistant and `script` cover them |
+| 7 | Spotify, stocks, traffic? | Open. Claude left them out of this plan because they need accounts or keys. The owner never ruled them out |
 | 8 | Which languages first? | English, German, Spanish, French, Italian, Dutch, Portuguese |
 | 9 | Do betas go to everyone? | Until the first stable release, yes. After it, only to those who ask |
 | 10 | How do other programs control mantel? | Commands such as `mantel page next`, over a socket that only the same user can open. No web server |
@@ -1027,7 +1027,7 @@ What MagicMirror's own modules can do and mantel can't, and what its users add m
 - **Photos over 8192 px on a side, and HEIC.** Rune can do both (`file_resized_with_limits`, and the `heif` feature), but
   the Pi has under 4 GB of memory and a slow processor. Measure first.
 - **Fades between pages.** The whole screen changing every frame runs at 40 fps on the Pi.
-- **Spotify, stocks and traffic modules.** See decision 7.
+- **Spotify, stocks and traffic modules.** Not ruled out. See decision 7.
 - **A website, a `.deb`, an apt repo.** Not planned.
 - **Bumping Rune.** Only with a flip measured before and after.
 
