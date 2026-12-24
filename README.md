@@ -11,7 +11,7 @@ scores, pictures and the output of your own scripts.
 It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop. It is tested on a Pi 4.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/master/install.sh | bash
 ```
 
 This puts the newest release in `~/.local/bin` and writes `~/.config/mantel.toml` if you have none. Then

@@ -155,6 +155,8 @@ What it took to reach 60 fps:
 
 ## Next steps
 
+`docs/next-features.md` has the plan for the next features, step by step, with what is done.
+
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
 2. Multiple pages.
@@ -209,7 +211,7 @@ git config user.name mattmiranda55
 git config user.email 92895725+mattmiranda55@users.noreply.github.com
 ```
 
-Push to `main` for now.
+Push to `master` for now.
 
 ### Releases
 

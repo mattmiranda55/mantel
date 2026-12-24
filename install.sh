@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs mantel, or updates it, in ~/.local/bin:
-#   curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/master/install.sh | bash
 # Set MANTEL_VERSION to a tag like v0.1.0 to get that release instead of the newest one.
 # `mantel update` runs the copy of this script that was built into it.
 set -euo pipefail
