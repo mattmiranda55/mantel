@@ -1,5 +1,6 @@
 //! Copies a folder of pictures from an R2 or other S3 bucket to this machine.
 
+use super::folder::Found;
 use crate::modules::fetch;
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ureq::Agent;
 
-const KINDS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+pub const KINDS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
 /// How long a signed request stays valid.
 const SIGNED_FOR: Duration = Duration::from_secs(600);
@@ -127,7 +128,7 @@ impl Bucket {
             let page = ListObjectsV2::parse_response(&page)
                 .map_err(|e| format!("the bucket sent a list that makes no sense: {e}"))?;
             for object in page.contents {
-                if is_picture(&object.key) {
+                if is_picture(Path::new(&object.key)) {
                     objects.push(Object {
                         key: object.key,
                         etag: object
@@ -152,9 +153,8 @@ impl Bucket {
     }
 }
 
-fn is_picture(key: &str) -> bool {
-    Path::new(key)
-        .extension()
+pub fn is_picture(path: &Path) -> bool {
+    path.extension()
         .and_then(|kind| kind.to_str())
         .is_some_and(|kind| KINDS.contains(&kind.to_lowercase().as_str()))
 }
@@ -165,18 +165,18 @@ fn file_name(from: &str) -> String {
 }
 
 /// The pictures already copied to `folder`, in order of name.
-pub fn copied(folder: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn copied(folder: &Path) -> Result<Vec<Found>, String> {
     if !folder.exists() {
         return Ok(Vec::new());
     }
     let mut files = fs::read_dir(folder)
         .and_then(|files| {
             files
-                .map(|f| f.map(|f| f.path()))
+                .map(|file| Found::at(file?.path()))
                 .collect::<Result<Vec<_>, _>>()
         })
         .map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
-    files.retain(|path| path.file_name().is_some_and(|name| name != "part"));
+    files.retain(|file| file.path.file_name().is_some_and(|name| name != "part"));
     files.sort();
     Ok(files)
 }
@@ -252,7 +252,7 @@ mod tests {
     }
 
     fn names(folder: &Path) -> Vec<String> {
-        let name = |path: &PathBuf| path.file_name().unwrap().to_str().unwrap().to_owned();
+        let name = |file: &Found| file.path.file_name().unwrap().to_str().unwrap().to_owned();
         copied(folder).unwrap().iter().map(name).collect()
     }
 
