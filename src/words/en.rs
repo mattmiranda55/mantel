@@ -97,6 +97,21 @@ pub static EN: Words = Words {
         "Extremely poor",
     ],
 
+    sunrise: "Sunrise",
+    sunset: "Sunset",
+    sun_up: "Sun up all day",
+    sun_down: "Sun down all day",
+    moon: [
+        "New moon",
+        "Waxing crescent",
+        "First quarter",
+        "Waxing gibbous",
+        "Full moon",
+        "Waning gibbous",
+        "Last quarter",
+        "Waning crescent",
+    ],
+
     time_until: "{time} until {name}",
     is_today: "{} is today",
     days: Count("{} day", "{} days"),

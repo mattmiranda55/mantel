@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, countdowns, to-do lists, Home Assistant and the output of your own scripts.
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -228,6 +228,24 @@ weather. It contains modified Copernicus Atmosphere Monitoring Service informati
 Commission nor ECMWF is responsible for any use of it. The words are those of
 [AirNow](https://www.airnow.gov/aqi/aqi-basics/) and the
 [European Environment Agency](https://airindex.eea.europa.eu/AQI/index.html).
+
+### Sun and moon
+
+```toml
+[sun]
+x = "3%"
+y = "40%"
+size = "2.4%"             # the height of the letters
+anchor = "top-left"
+latitude = 38.8895
+longitude = -77.0353
+hours = 12                # or 24
+sun = true                # sunrise and sunset
+moon = true               # a picture of the moon and its phase
+```
+
+It works without a network. The times are right to about a minute for a flat horizon, and are in the time zone of
+your Pi.
 
 ### News
 

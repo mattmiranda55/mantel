@@ -14,6 +14,7 @@ pub mod images;
 pub mod news;
 pub mod script;
 pub mod sports;
+pub mod sun;
 pub mod todo;
 pub mod weather;
 
@@ -39,6 +40,7 @@ pub const KINDS: &[Kind] = &[
     countdown::KIND,
     todo::KIND,
     air::KIND,
+    sun::KIND,
 ];
 
 pub struct Kind {
@@ -143,15 +145,6 @@ fn twelve() -> u8 {
 
 fn color(hex: &str) -> Result<Color, String> {
     rune::color::hex(hex).ok_or(format!("color {hex:?} is not like \"#ffffff\""))
-}
-
-/// Checks a place.
-fn on_earth(latitude: f64, longitude: f64) -> Result<(), String> {
-    if (-90.0..=90.0).contains(&latitude) && (-180.0..=180.0).contains(&longitude) {
-        Ok(())
-    } else {
-        Err("latitude goes from -90 to 90 and longitude from -180 to 180".into())
-    }
 }
 
 /// Reads a path that starts with `/` or `~/`. Any other gives `None`.

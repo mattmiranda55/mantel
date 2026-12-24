@@ -97,6 +97,21 @@ pub static NL: Words = Words {
         "Extreem slecht",
     ],
 
+    sunrise: "Zonsopkomst",
+    sunset: "Zonsondergang",
+    sun_up: "Pooldag",
+    sun_down: "Poolnacht",
+    moon: [
+        "Nieuwe maan",
+        "Wassende sikkel",
+        "Eerste kwartier",
+        "Wassende maan",
+        "Volle maan",
+        "Afnemende maan",
+        "Laatste kwartier",
+        "Afnemende sikkel",
+    ],
+
     time_until: "Nog {time} tot {name}",
     is_today: "{} is vandaag",
     days: Count("{} dag", "{} dagen"),

@@ -13,6 +13,7 @@ mod pages;
 mod power;
 mod service;
 mod stats;
+mod sun;
 mod update;
 mod words;
 

@@ -4,9 +4,9 @@ mod open_meteo;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, on_earth, problem, settings, white,
-    yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, white, yes,
 };
+use crate::sun::Place;
 use crate::words::Words;
 use open_meteo::{Air, Source};
 use rune::{Color, El, TextStyle, col, el, row, text};
@@ -89,7 +89,7 @@ impl Scale {
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let s: Settings = settings(section)?;
-    on_earth(s.latitude, s.longitude)?;
+    Place::new(s.latitude, s.longitude)?;
     let index = match s.scale {
         Scale::Us => "us_aqi",
         Scale::Eu => "european_aqi",

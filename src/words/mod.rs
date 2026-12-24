@@ -57,6 +57,14 @@ pub struct Words {
     pub air_us: [&'static str; 6],
     pub air_eu: [&'static str; 6],
 
+    pub sunrise: &'static str,
+    pub sunset: &'static str,
+    /// For days without either.
+    pub sun_up: &'static str,
+    pub sun_down: &'static str,
+    /// The eight phases, from the new moon on.
+    pub moon: [&'static str; 8],
+
     /// With `{time}` and `{name}`.
     pub time_until: &'static str,
     pub is_today: &'static str,

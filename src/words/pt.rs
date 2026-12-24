@@ -97,6 +97,21 @@ pub static PT: Words = Words {
         "Extremamente má",
     ],
 
+    sunrise: "Nascer do sol",
+    sunset: "Pôr do sol",
+    sun_up: "Dia polar",
+    sun_down: "Noite polar",
+    moon: [
+        "Lua nova",
+        "Lua crescente",
+        "Quarto crescente",
+        "Gibosa crescente",
+        "Lua cheia",
+        "Gibosa minguante",
+        "Quarto minguante",
+        "Lua minguante",
+    ],
+
     time_until: "{time} para {name}",
     is_today: "{} é hoje",
     days: Count("{} dia", "{} dias"),

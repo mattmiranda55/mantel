@@ -97,6 +97,21 @@ pub static DE: Words = Words {
         "Äußerst schlecht",
     ],
 
+    sunrise: "Sonnenaufgang",
+    sunset: "Sonnenuntergang",
+    sun_up: "Polartag",
+    sun_down: "Polarnacht",
+    moon: [
+        "Neumond",
+        "Zunehmende Sichel",
+        "Erstes Viertel",
+        "Zunehmender Mond",
+        "Vollmond",
+        "Abnehmender Mond",
+        "Letztes Viertel",
+        "Abnehmende Sichel",
+    ],
+
     time_until: "Noch {time} bis {name}",
     is_today: "Heute ist {}",
     days: Count("{} Tag", "{} Tage"),

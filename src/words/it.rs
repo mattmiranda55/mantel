@@ -97,6 +97,21 @@ pub static IT: Words = Words {
         "Estremamente scadente",
     ],
 
+    sunrise: "Alba",
+    sunset: "Tramonto",
+    sun_up: "Giorno polare",
+    sun_down: "Notte polare",
+    moon: [
+        "Luna nuova",
+        "Luna crescente",
+        "Primo quarto",
+        "Gibbosa crescente",
+        "Luna piena",
+        "Gibbosa calante",
+        "Ultimo quarto",
+        "Luna calante",
+    ],
+
     time_until: "{time} a {name}",
     is_today: "{} è oggi",
     days: Count("{} giorno", "{} giorni"),

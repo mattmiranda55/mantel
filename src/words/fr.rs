@@ -97,6 +97,21 @@ pub static FR: Words = Words {
         "Extrêmement mauvais",
     ],
 
+    sunrise: "Lever du soleil",
+    sunset: "Coucher du soleil",
+    sun_up: "Jour polaire",
+    sun_down: "Nuit polaire",
+    moon: [
+        "Nouvelle lune",
+        "Premier croissant",
+        "Premier quartier",
+        "Gibbeuse croissante",
+        "Pleine lune",
+        "Gibbeuse décroissante",
+        "Dernier quartier",
+        "Dernier croissant",
+    ],
+
     time_until: "{time} avant {name}",
     is_today: "{}, c’est aujourd’hui",
     days: Count("{} jour", "{} jours"),
