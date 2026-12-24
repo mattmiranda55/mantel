@@ -66,7 +66,7 @@ hours = 12
 `src/starter.toml` is what `init` writes, and explains the settings that every module shares.
 `init <layout>` writes one from `src/layouts/` instead. To add one, put the file there, list it in
 `src/layouts.rs` and in `HELP` in `src/cli.rs`, and look at it at 1920x1080 and 1280x720. Use only public
-examples in it.
+examples in it. `scripts/screenshots.sh` makes the README's pictures of them, with made-up data.
 
 ### Adding a module
 

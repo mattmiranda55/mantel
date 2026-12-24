@@ -6,6 +6,10 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
 scores, pictures, countdowns, to-do lists, Home Assistant and the output of your own scripts.
 
+![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
+
+This is the `family` [layout](#example-layouts), with made-up data.
+
 ## Install
 
 It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop. It is tested on a Pi 4.
@@ -38,11 +42,11 @@ v0.1.0-beta.1 itself there is no `update` yet, so run the install command again 
 
 ## Example layouts
 
-- `family`: weather, events and games over a large clock, with headlines below
-- `desk`: a smaller clock with weather and headlines, for a side monitor
-- `agenda`: a long list of events beside the time and the weather
-- `photos`: your own pictures from `~/Pictures` on the whole screen, with the time and date
-- `pages`: the `family` layout by day, and your pictures in the evening
+- [`family`](docs/images/family.png): weather, events and games over a large clock, with headlines below
+- [`desk`](docs/images/desk.png): a smaller clock with weather and headlines, for a side monitor
+- [`agenda`](docs/images/agenda.png): a long list of events beside the time and the weather
+- [`photos`](docs/images/photos.png): your own pictures from `~/Pictures` on the whole screen, with the time and date
+- `pages`: the `family` layout by day, and [your pictures](docs/images/pages.png) in the evening
 
 `mantel init` never overwrites a config, so rename yours first:
 
