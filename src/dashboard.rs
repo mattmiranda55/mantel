@@ -1,7 +1,7 @@
 //! The window: places the enabled modules on it and reloads the config when it changes.
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
-use crate::control::{self, Asked, Order, Reply, Switch};
+use crate::control::{self, Asked, Message, Order, Reply, Switch};
 use crate::modules::{Look, Module, Poll, Wake, calm};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
@@ -50,7 +50,9 @@ struct State {
     night: Watch,
     /// Only where there is a monitor to turn off, and once something asks for it.
     power: Option<Power>,
-    /// Whether nothing is shown, because the monitor is off.
+    /// What to say over everything else, and until when in Unix milliseconds.
+    message: Option<(Message, i64)>,
+    /// Whether nothing is shown but a message, because the monitor is off without one.
     dark: bool,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
@@ -137,6 +139,15 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
                 Switch::Off => Some(false),
                 Switch::Auto => None,
             };
+            Ok(Vec::new())
+        }
+        Order::Say(message) => {
+            let until = now.timestamp().as_millisecond() + message.seconds * 1_000;
+            s.message = Some((message.clone(), calm(until)));
+            Ok(Vec::new())
+        }
+        Order::Clear => {
+            s.message = None;
             Ok(Vec::new())
         }
     }
@@ -237,7 +248,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     s.waiting
         .extend(s.orders.iter().flat_map(Receiver::try_iter));
     let mut wake = Wake::Never;
+    changed |= s.message.take_if(|(_, until)| *until <= now_ms).is_some();
     if calm(now_ms) == now_ms {
+        changed |= !s.waiting.is_empty();
         for asked in std::mem::take(&mut s.waiting) {
             let reply = obey(s, &asked.order, &now);
             asked.answer(reply);
@@ -249,8 +262,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed |= turned || s.night.light() != light;
     let was_dark = s.dark;
     s.dark = s.night.light() == Light::Off;
+    let was_off = s.power.as_ref().is_some_and(Power::is_off);
     if let Some(power) = &mut s.power {
-        power.set(!s.dark);
+        power.set(!s.dark || s.message.is_some());
         changed |= power.listen();
         s.dark &= power.problem.is_none();
     }
@@ -262,7 +276,11 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         wake_by(Wake::At(now_ms + SETTLE_MS));
     }
     let turns_at = s.pages.turns_at.filter(|_| !s.dark);
-    for at in turns_at.into_iter().chain(s.night.changes_at) {
+    let says_until = s.message.as_ref().map(|(_, until)| *until);
+    for at in [turns_at, s.night.changes_at, says_until]
+        .into_iter()
+        .flatten()
+    {
         wake_by(Wake::At(at));
     }
     for shown in &mut s.modules {
@@ -318,8 +336,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         Wake::Never => {}
     }
     // While the monitor is off, a window can wait forever for its next frame.
-    let off = s.dark && was_dark && s.power.is_some();
-    changed && !off
+    let off = s.power.as_ref().is_some_and(Power::is_off);
+    changed && !(s.dark && was_off && off)
 }
 
 impl Stats {
@@ -481,6 +499,24 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .fill(Color::BLACK.alpha(black)),
         );
     }
+    if let Some((message, _)) = &s.message {
+        let size = w.min(h) * 0.06;
+        let font = s.screen.font.as_ref();
+        let font = font.map_or(Family::Sans, |name| s.fonts[name]);
+        let words = text(message.text.as_str())
+            .wrap_anywhere()
+            .align(Align::Center)
+            .max_w(w * 0.8)
+            .font(TextStyle::new(size, 600.0).family(font))
+            .color(Color::WHITE);
+        let card = el()
+            .padding(size)
+            .radius(size * 0.4)
+            .fill(Color::srgb(0x1c1c1e))
+            .border(1.0, Color::WHITE.alpha(0.25))
+            .child(words);
+        page = page.child(place(card, w / 2.0, h / 2.0, Anchor::Center));
+    }
     if s.screen.stats {
         let gpu = cx
             .gpu_adapter_info()
@@ -534,6 +570,7 @@ impl State {
             pages: Pages::default(),
             night: Watch::default(),
             power: None,
+            message: None,
             dark: false,
             error: None,
             fonts: HashMap::new(),

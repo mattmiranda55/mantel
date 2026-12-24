@@ -157,7 +157,7 @@ pub fn whole_path(path: &str) -> Result<Option<PathBuf>, String> {
 }
 
 /// Reads a time like "30s" or "10m".
-fn duration(key: &str, time: &str) -> Result<SignedDuration, String> {
+pub fn duration(key: &str, time: &str) -> Result<SignedDuration, String> {
     time.parse()
         .map_err(|_| format!("{key} is {time:?}, but has to look like \"30s\" or \"10m\""))
 }

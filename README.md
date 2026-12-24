@@ -166,6 +166,9 @@ mantel page               # name the pages, with a mark at the one on screen
 mantel page photos        # or next, or previous
 mantel screen off         # or on
 mantel screen auto        # go by the night again
+mantel say "Dinner is ready"          # in the middle of the screen for 30 seconds
+mantel say --for 5m "Dinner is ready"
+mantel say --clear
 ```
 
 A page picked this way stays for at least one `every`, even outside its hours. A change waits up to three seconds if the
@@ -173,6 +176,9 @@ flip clock is turning.
 
 `mantel screen on` and `off` count until the night next starts or ends, or for good without a `[night]`. A new start of
 mantel forgets them. `off` needs `wlopm`, as above.
+
+`mantel say` shows up to 200 characters. A new message replaces the one before it. If the monitor is off, it goes on for as
+long as the message shows.
 
 ## Modules
 

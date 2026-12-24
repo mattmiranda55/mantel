@@ -282,7 +282,7 @@ how the features before them were done.
 **12. Control it from the command line**
 - [x] 12.1 The socket, and `mantel page`
 - [x] 12.2 `mantel screen on`, `off` and `auto`
-- [ ] 12.3 `mantel say`
+- [x] 12.3 `mantel say`
 
 **13. More small modules**
 - [ ] 13.1 `text`
@@ -1026,6 +1026,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | Languages | Any layout in German | fit, with the Pi's fonts |
 | Control | `mantel page next` over SSH, just before a minute turns | turn the page without spoiling the flip |
 | Control | `mantel screen off`, then `mantel say "Test"` | turn the monitor on, show the text, and turn it off again |
+| Control | `mantel say --for 3m "Test"` over a `flip-clock` | flip at 60 fps behind the text |
 | `qr` | Scan the WiFi code from the monitor with a phone | join the network |
 | Calendar | The month on a page with `flip-clock` | flip at 60 fps |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |

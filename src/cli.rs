@@ -1,6 +1,7 @@
 //! The commands.
 
-use crate::control::{self, Order};
+use crate::control::{self, Message, Order};
+use crate::modules::duration;
 use crate::night::Light;
 use crate::{config, dashboard, layouts, power, service, update};
 use std::io::{ErrorKind, Write};
@@ -23,6 +24,8 @@ Usage: mantel <command>
   page NAME       turn to a page, or to the next or previous one
   screen on|off   turn the monitor on or off until the night next starts or ends
   screen auto     go by the night again
+  say TEXT        show a text on the screen for 30 seconds, or --for 5m
+  say --clear     take it off the screen
   config export   print the config without links, keys or locations
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
@@ -72,7 +75,34 @@ enum Command {
     },
 }
 
+/// Everything after `mantel say`, which can also be in quotes.
+fn say(args: &[String]) -> Result<Order, String> {
+    let (mut words, mut seconds, mut clear) = (Vec::new(), None, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--clear" => clear = true,
+            "--for" => {
+                let time = args.next().ok_or("--for needs a time, like \"5m\"")?;
+                seconds = Some(duration("--for", time)?.as_secs());
+            }
+            option if option.starts_with("--") && !option.contains(' ') => {
+                return Err(format!("say has no option {option}"));
+            }
+            word => words.push(word),
+        }
+    }
+    match (clear, seconds) {
+        (false, seconds) => Message::new(&words.join(" "), seconds.unwrap_or(30)).map(Order::Say),
+        (true, None) if words.is_empty() => Ok(Order::Clear),
+        (true, _) => Err("--clear goes alone".into()),
+    }
+}
+
 fn parse(args: &[String]) -> Result<Command, String> {
+    if args.first().is_some_and(|command| command == "say") {
+        return say(&args[1..]).map(Command::Order);
+    }
     let mut words = Vec::new();
     let (mut config, mut windowed, mut follow) = (None, false, false);
     let mut args = args.iter();
@@ -264,6 +294,13 @@ mod tests {
             Ok(Command::Export { config })
         );
         assert_eq!(command("page"), Ok(Command::Order(Order::Pages)));
+        let say = |text: &str, seconds| {
+            let message = Message::new(text, seconds).unwrap();
+            Ok(Command::Order(Order::Say(message)))
+        };
+        assert_eq!(command("say Dinner is ready"), say("Dinner is ready", 30));
+        assert_eq!(command("say --for 5m Dinner -f"), say("Dinner -f", 300));
+        assert_eq!(command("say --clear"), Ok(Command::Order(Order::Clear)));
         assert_eq!(command("init"), Ok(Command::Init { layout: None }));
         let layout = Some("desk".into());
         assert_eq!(command("init desk"), Ok(Command::Init { layout }));
@@ -283,6 +320,12 @@ mod tests {
             "start --windowed",
             "--nope",
             "page a b",
+            "say",
+            "say Hi --for",
+            "say Hi --for soon",
+            "say Hi --for 0.5s",
+            "say Hi --claer",
+            "say Hi --clear",
         ] {
             assert!(command(bad).is_err(), "{bad}");
         }

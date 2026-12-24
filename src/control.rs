@@ -13,6 +13,9 @@ use std::time::Duration;
 /// In bytes.
 const LONGEST_LINE: u64 = 4_096;
 
+/// In a message, in characters.
+const LONGEST_TEXT: usize = 200;
+
 /// How long to wait for the other side to read or write.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -25,6 +28,39 @@ pub enum Order {
     Pages,
     Turn(Turn),
     Screen(Switch),
+    Say(Message),
+    /// Takes the message off the screen.
+    Clear,
+}
+
+/// Shows a text in the middle of the screen for a while.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Message {
+    pub text: String,
+    pub seconds: i64,
+}
+
+impl Message {
+    pub fn new(text: &str, seconds: i64) -> Result<Self, String> {
+        let printed = |c: &char| !c.is_control();
+        let words = text
+            .split_whitespace()
+            .map(|word| word.chars().filter(printed).collect());
+        let text = words.collect::<Vec<String>>().join(" ");
+        let count = text.chars().count();
+        if text.is_empty() {
+            return Err("there is nothing to say".into());
+        }
+        if count > LONGEST_TEXT {
+            return Err(format!(
+                "that is {count} characters, but can only be {LONGEST_TEXT}"
+            ));
+        }
+        if !(1..=24 * 3_600).contains(&seconds) {
+            return Err("a message can stay from \"1s\" to \"24h\"".into());
+        }
+        Ok(Self { text, seconds })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +89,13 @@ impl Order {
             ["screen", "on"] => Self::Screen(Switch::On),
             ["screen", "off"] => Self::Screen(Switch::Off),
             ["screen", "auto"] => Self::Screen(Switch::Auto),
+            ["say"] => Self::Clear,
+            ["say", seconds, ..] => {
+                let seconds = seconds
+                    .parse()
+                    .map_err(|_| "a message needs its seconds first")?;
+                Self::Say(Message::new(&words[2..].join(" "), seconds)?)
+            }
             _ => return Err(format!("there is no command {:?}", words.join(" "))),
         })
     }
@@ -69,6 +112,8 @@ impl fmt::Display for Order {
             Self::Screen(Switch::On) => write!(f, "screen on"),
             Self::Screen(Switch::Off) => write!(f, "screen off"),
             Self::Screen(Switch::Auto) => write!(f, "screen auto"),
+            Self::Say(message) => write!(f, "say {} {}", message.seconds, message.text),
+            Self::Clear => write!(f, "say"),
         }
     }
 }
@@ -248,6 +293,8 @@ mod tests {
             Order::Screen(Switch::On),
             Order::Screen(Switch::Off),
             Order::Screen(Switch::Auto),
+            Order::Say(Message::new("Dinner\n is\tready ✓", 30).unwrap()),
+            Order::Clear,
         ] {
             assert_eq!(Order::parse(&order.to_string()), Ok(order.clone()));
             assert_eq!(
@@ -270,6 +317,27 @@ mod tests {
         assert!(started.elapsed() < PATIENCE);
         drop(quiet);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn messages_are_short_plain_lines() {
+        let text = |text: &str| Message::new(text, 30).map(|message| message.text);
+        assert_eq!(
+            text("  Dinner\r\nis \u{1b}[31mready\0 "),
+            Ok("Dinner is [31mready".into())
+        );
+        assert_eq!(text(&"é".repeat(200)), Ok("é".repeat(200)));
+        assert!(text(&"é".repeat(201)).unwrap_err().contains("201"));
+        for nothing in ["", " \n", "\u{7}"] {
+            assert!(text(nothing).is_err());
+        }
+        assert!(Message::new("Hi", 0).is_err() && Message::new("Hi", 86_401).is_err());
+        for bad in ["say hello", "say 30", "say -1 hello"] {
+            assert!(Order::parse(bad).is_err(), "{bad}");
+        }
+        // The longest message fits in a line.
+        let longest = Order::Say(Message::new(&"🙂".repeat(200), 86_400).unwrap());
+        assert!((longest.to_string().len() as u64) < LONGEST_LINE);
     }
 
     #[test]

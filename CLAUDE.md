@@ -21,7 +21,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 ## Agreed design
 
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
-  `uninstall`, `page`, `screen`, `config export`. A systemd user service handles login start and crash restarts.
+  `uninstall`, `page`, `screen`, `say`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy with URLs, keys and location removed.
 - **Live reload:** a bad edit shows the error and keeps the last working layout.
