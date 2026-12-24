@@ -21,6 +21,8 @@ Usage: mantel <command>
   check           look for mistakes in the config
   page            name the pages, with a mark at the one on screen
   page NAME       turn to a page, or to the next or previous one
+  screen on|off   turn the monitor on or off until the night next starts or ends
+  screen auto     go by the night again
   config export   print the config without links, keys or locations
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
@@ -94,7 +96,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["stop"] => (Command::Stop, [false; 3]),
         ["reload"] => (Command::Reload, [false; 3]),
         ["status"] => (Command::Status, [false; 3]),
-        ["page", ..] => (Command::Order(Order::parse(&words.join(" "))?), [false; 3]),
+        ["page" | "screen", ..] => (Command::Order(Order::parse(&words.join(" "))?), [false; 3]),
         ["update"] => (Command::Update, [false; 3]),
         ["uninstall"] => (Command::Uninstall, [false; 3]),
         ["logs"] => (Command::Logs { follow }, [false, false, true]),

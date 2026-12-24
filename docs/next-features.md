@@ -281,7 +281,7 @@ how the features before them were done.
 
 **12. Control it from the command line**
 - [x] 12.1 The socket, and `mantel page`
-- [ ] 12.2 `mantel screen on`, `off` and `auto`
+- [x] 12.2 `mantel screen on`, `off` and `auto`
 - [ ] 12.3 `mantel say`
 
 **13. More small modules**

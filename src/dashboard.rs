@@ -1,7 +1,7 @@
 //! The window: places the enabled modules on it and reloads the config when it changes.
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
-use crate::control::{self, Asked, Order, Reply};
+use crate::control::{self, Asked, Order, Reply, Switch};
 use crate::modules::{Look, Module, Poll, Wake, calm};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
@@ -48,9 +48,9 @@ struct State {
     modules: Vec<Shown>,
     pages: Pages,
     night: Watch,
-    /// Only where there is a monitor to turn off, and once the config asks for it.
+    /// Only where there is a monitor to turn off, and once something asks for it.
     power: Option<Power>,
-    /// Whether nothing is shown, because the night turns the monitor off.
+    /// Whether nothing is shown, because the monitor is off.
     dark: bool,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
@@ -127,6 +127,18 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
         Order::Pages if s.pages.names().is_empty() => Err("the config has no pages".into()),
         Order::Pages => Ok(s.pages.names()),
         Order::Turn(to) => s.pages.pick(to, now).map(|()| Vec::new()),
+        Order::Screen(to) => {
+            if *to == Switch::Off && cfg!(target_os = "linux") {
+                power::check(power::PROGRAM)?;
+                start_power(s);
+            }
+            s.night.by_hand = match to {
+                Switch::On => Some(true),
+                Switch::Off => Some(false),
+                Switch::Auto => None,
+            };
+            Ok(Vec::new())
+        }
     }
 }
 
@@ -189,18 +201,21 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
     s.pages.load(config.pages, config.every_ms, &now);
     s.night.load(config.night, &now);
     let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
-    let failed = |power: &Power| power.problem.is_some();
-    if turns_off
-        && cfg!(target_os = "linux")
-        && !rune::is_headless()
-        && s.power.as_ref().is_none_or(failed)
-    {
-        let waker = s.waker.clone().expect("setup runs before the first poll");
-        s.power = Some(Power::new(power::PROGRAM, waker));
+    if turns_off {
+        start_power(s);
     }
     s.screen = config.screen;
     s.words = config.words;
     Ok(())
+}
+
+/// Gets ready to turn the monitor off, again if that didn't work before.
+fn start_power(s: &mut State) {
+    let failed = |power: &Power| power.problem.is_some();
+    if cfg!(target_os = "linux") && !rune::is_headless() && s.power.as_ref().is_none_or(failed) {
+        let waker = s.waker.clone().expect("setup runs before the first poll");
+        s.power = Some(Power::new(power::PROGRAM, waker));
+    }
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
@@ -216,8 +231,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 
     let now = ZonedDateTime::now();
     let now_ms = now.timestamp().as_millisecond();
-    let page = s.pages.current.clone();
+    let (page, light) = (s.pages.current.clone(), s.night.light());
     s.pages.turn_if_due(&now);
+    s.night.look_if_due(&now);
     s.waiting
         .extend(s.orders.iter().flat_map(Receiver::try_iter));
     let mut wake = Wake::Never;
@@ -230,10 +246,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         wake = Wake::At(calm(now_ms));
     }
     let turned = s.pages.current != page;
-    changed |= turned;
-    changed |= s.night.look_if_due(&now);
+    changed |= turned || s.night.light() != light;
     let was_dark = s.dark;
-    s.dark = s.night.light == Light::Off;
+    s.dark = s.night.light() == Light::Off;
     if let Some(power) = &mut s.power {
         power.set(!s.dark);
         changed |= power.listen();
@@ -455,7 +470,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(modules)
         .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick));
 
-    let black = match s.night.light {
+    let black = match s.night.light() {
         Light::Dim(black) => Some(black),
         _ => s.dark.then_some(1.0),
     };
@@ -488,8 +503,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let mistake = s.error.as_ref();
     let mistake = mistake.map(|error| format!("{}\n\n{error}", s.path.display()));
-    let power = s.power.as_ref().and_then(|power| power.problem.as_ref());
-    let power = power.map(|problem| format!("[night] {problem}"));
+    let power = s.power.as_ref().and_then(|power| power.problem.clone());
     let messages: Vec<String> = mistake.into_iter().chain(power).collect();
     if !messages.is_empty() {
         page = page.child(

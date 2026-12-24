@@ -24,6 +24,7 @@ pub enum Order {
     /// Names the pages.
     Pages,
     Turn(Turn),
+    Screen(Switch),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +32,14 @@ pub enum Turn {
     Next,
     Previous,
     To(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Switch {
+    On,
+    Off,
+    /// As the night says.
+    Auto,
 }
 
 impl Order {
@@ -41,6 +50,9 @@ impl Order {
             ["page", "next"] => Self::Turn(Turn::Next),
             ["page", "previous"] => Self::Turn(Turn::Previous),
             ["page", name] => Self::Turn(Turn::To(name.into())),
+            ["screen", "on"] => Self::Screen(Switch::On),
+            ["screen", "off"] => Self::Screen(Switch::Off),
+            ["screen", "auto"] => Self::Screen(Switch::Auto),
             _ => return Err(format!("there is no command {:?}", words.join(" "))),
         })
     }
@@ -54,6 +66,9 @@ impl fmt::Display for Order {
             Self::Turn(Turn::Next) => write!(f, "page next"),
             Self::Turn(Turn::Previous) => write!(f, "page previous"),
             Self::Turn(Turn::To(name)) => write!(f, "page {name}"),
+            Self::Screen(Switch::On) => write!(f, "screen on"),
+            Self::Screen(Switch::Off) => write!(f, "screen off"),
+            Self::Screen(Switch::Auto) => write!(f, "screen auto"),
         }
     }
 }
@@ -230,6 +245,9 @@ mod tests {
             Order::Pages,
             Order::Turn(Turn::Next),
             Order::Turn(Turn::Previous),
+            Order::Screen(Switch::On),
+            Order::Screen(Switch::Off),
+            Order::Screen(Switch::Auto),
         ] {
             assert_eq!(Order::parse(&order.to_string()), Ok(order.clone()));
             assert_eq!(

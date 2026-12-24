@@ -16,7 +16,9 @@ pub enum Light {
 #[derive(Default)]
 pub struct Watch {
     night: Option<Night>,
-    pub light: Light,
+    by_clock: Light,
+    /// Whether somebody turned the screen on or off. It counts until the night next starts or ends.
+    pub by_hand: Option<bool>,
     /// In Unix milliseconds.
     pub changes_at: Option<i64>,
 }
@@ -28,20 +30,33 @@ impl Watch {
         self.look(now);
     }
 
-    /// Looks at the clock if it is time. Returns whether the light changed.
-    pub fn look_if_due(&mut self, now: &ZonedDateTime) -> bool {
-        let now_ms = now.timestamp().as_millisecond();
-        self.changes_at.is_some_and(|at| at <= now_ms) && self.look(now)
+    pub fn light(&self) -> Light {
+        match self.by_hand {
+            Some(true) => Light::On,
+            Some(false) => Light::Off,
+            None => self.by_clock,
+        }
     }
 
-    fn look(&mut self, now: &ZonedDateTime) -> bool {
-        let light = match self.night {
+    /// Looks at the clock if it is time.
+    pub fn look_if_due(&mut self, now: &ZonedDateTime) {
+        let now_ms = now.timestamp().as_millisecond();
+        let before = self.by_clock;
+        if self.changes_at.is_some_and(|at| at <= now_ms) {
+            self.look(now);
+        }
+        if self.by_clock != before {
+            self.by_hand = None;
+        }
+    }
+
+    fn look(&mut self, now: &ZonedDateTime) {
+        self.by_clock = match self.night {
             Some(night) if night.hours.contains(now) => night.light,
             _ => Light::On,
         };
         let next = self.night.map(|night| night.hours.next_change(now));
         self.changes_at = next.map(|at| calm(at.as_millisecond() + OFFSET_MS));
-        std::mem::replace(&mut self.light, light) != light
     }
 }
 
@@ -62,14 +77,15 @@ mod tests {
         };
         let mut watch = Watch::default();
         watch.load(Some(night), &at("24T22:00:00"));
-        assert_eq!(watch.light, Light::On);
-        assert!(!watch.look_if_due(&at("24T23:00:01")));
-        assert!(watch.look_if_due(&at("24T23:00:02")));
-        assert_eq!(watch.light, Light::Off);
+        assert_eq!(watch.light(), Light::On);
+        watch.look_if_due(&at("24T23:00:01"));
+        assert_eq!(watch.light(), Light::On);
+        watch.look_if_due(&at("24T23:00:02"));
+        assert_eq!(watch.light(), Light::Off);
         let morning = at("25T07:00:02").timestamp().as_millisecond();
         assert_eq!(watch.changes_at, Some(morning));
-        assert!(watch.look_if_due(&at("25T07:00:02")));
-        assert_eq!(watch.light, Light::On);
+        watch.look_if_due(&at("25T07:00:02"));
+        assert_eq!(watch.light(), Light::On);
 
         // The sun sets at any second.
         let place = crate::sun::Place::new(38.8895, -77.0353).unwrap();
@@ -86,8 +102,43 @@ mod tests {
 
         // A start in the middle of the night, then a config without one.
         watch.load(Some(night), &at("25T03:00:00"));
-        assert_eq!(watch.light, Light::Off);
+        assert_eq!(watch.light(), Light::Off);
         watch.load(None, &at("25T03:00:00"));
-        assert_eq!((watch.light, watch.changes_at), (Light::On, None));
+        assert_eq!((watch.light(), watch.changes_at), (Light::On, None));
+    }
+
+    #[test]
+    fn a_hand_wins_until_the_night_starts_or_ends() {
+        let at = |time: &str| -> ZonedDateTime {
+            let time = format!("2026-12-{time}[America/New_York]");
+            time.parse().unwrap()
+        };
+        let night = Night {
+            hours: Hours::new("23:00", "07:00").unwrap(),
+            light: Light::Dim(0.7),
+        };
+        let mut watch = Watch::default();
+        watch.load(Some(night), &at("24T22:00:00"));
+        watch.by_hand = Some(false);
+        watch.look_if_due(&at("24T22:30:00"));
+        assert_eq!(watch.light(), Light::Off);
+        // A new config is no reason to turn it on.
+        watch.load(Some(night), &at("24T22:31:00"));
+        assert_eq!(watch.light(), Light::Off);
+        watch.look_if_due(&at("24T23:00:02"));
+        assert_eq!(watch.light(), Light::Dim(0.7));
+        watch.by_hand = Some(true);
+        watch.look_if_due(&at("25T03:00:00"));
+        assert_eq!(watch.light(), Light::On);
+        watch.by_hand = None;
+        assert_eq!(watch.light(), Light::Dim(0.7));
+        watch.by_hand = Some(false);
+        watch.look_if_due(&at("25T07:00:02"));
+        assert_eq!(watch.light(), Light::On);
+        // Without a night, it stays.
+        watch.load(None, &at("25T08:00:00"));
+        watch.by_hand = Some(false);
+        watch.look_if_due(&at("28T08:00:00"));
+        assert_eq!(watch.light(), Light::Off);
     }
 }

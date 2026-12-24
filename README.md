@@ -164,10 +164,15 @@ These commands reach the mantel that is running, from a script, a button, a moti
 ```sh
 mantel page               # name the pages, with a mark at the one on screen
 mantel page photos        # or next, or previous
+mantel screen off         # or on
+mantel screen auto        # go by the night again
 ```
 
 A page picked this way stays for at least one `every`, even outside its hours. A change waits up to three seconds if the
 flip clock is turning.
+
+`mantel screen on` and `off` count until the night next starts or ends, or for good without a `[night]`. A new start of
+mantel forgets them. `off` needs `wlopm`, as above.
 
 ## Modules
 

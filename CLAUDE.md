@@ -21,7 +21,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 ## Agreed design
 
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
-  `uninstall`, `page`, `config export`. A systemd user service handles login start and crash restarts.
+  `uninstall`, `page`, `screen`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy with URLs, keys and location removed.
 - **Live reload:** a bad edit shows the error and keeps the last working layout.
@@ -46,7 +46,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   network. `obey` in `src/dashboard.rs` carries them out, but not while the clock flips.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with
   `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
-  Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.
+  `Watch` also keeps what `mantel screen` asked for. Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.
 - **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
   There is no site yet, so the README links to the script on GitHub.

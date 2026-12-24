@@ -56,7 +56,7 @@ impl Power {
         };
         let changed = problem != self.problem;
         if let (true, Some(problem)) = (changed, &problem) {
-            eprintln!("mantel: [night] {problem}");
+            eprintln!("mantel: {problem}");
         }
         self.problem = problem;
         changed
@@ -86,7 +86,7 @@ pub fn switch(program: &str, on: bool) -> Result<(), String> {
 }
 
 fn missing(program: &str) -> String {
-    format!("needs {program} to turn the screen off: sudo apt install {program}")
+    format!("turning the screen off needs {program}: sudo apt install {program}")
 }
 
 /// Says so if the program isn't installed.
