@@ -1,10 +1,11 @@
 # mantel
 
-A customizable always-on dashboard for the Raspberry Pi, written in Rust with
+A customizable always-on dashboard for the Raspberry Pi and other Linux machines, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant and the output of your own scripts.
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text and
+the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -12,7 +13,8 @@ This is the `family` [layout](#example-layouts), with made-up data.
 
 ## Install
 
-It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop. It is tested on a Pi 4.
+It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop, or a PC with 64-bit Linux (x86_64) and a
+desktop that uses Wayland or X11. Only the Pi 4 has been tested and measured with a real screen.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/master/install.sh | bash
@@ -25,7 +27,7 @@ show the dashboard:
 mantel start
 ```
 
-The screen stays black for about four minutes the first time, while the Pi prepares its graphics.
+On a Pi, the screen stays black for about four minutes the first time, while it prepares its graphics.
 
 `mantel start` runs it as a systemd user service, now and at every login. `mantel help` lists the other
 commands.

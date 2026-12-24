@@ -6,7 +6,6 @@
 set -euo pipefail
 
 repo=mattmiranda55/mantel
-file=mantel-aarch64-linux.tar.gz
 bin=~/.local/bin
 
 fail() {
@@ -44,10 +43,16 @@ installed_version() {
 # It all runs from here, so that a download that is cut short does nothing.
 main() {
     [ "$(uname -s)" = Linux ] || fail "this only runs on Linux"
-    [ "$(uname -m)" = aarch64 ] || fail "this needs a 64-bit Raspberry Pi OS"
+    local arch only_pi=
+    arch=$(uname -m)
+    case $arch in
+    aarch64) ;;
+    x86_64) only_pi=". Up to v0.1.0-beta.2 it was only for the Raspberry Pi" ;;
+    *) fail "this needs a 64-bit Raspberry Pi OS, or a PC with 64-bit Linux" ;;
+    esac
     [ "$(id -u)" != 0 ] || fail "run this without sudo, as the user who logs in to the desktop"
 
-    local version installed folder link
+    local version installed folder file link
     version=${MANTEL_VERSION:-}
     if [ -z "$version" ]; then
         version=$(newest) || fail "cannot get the list of releases from GitHub. Try again later"
@@ -76,8 +81,9 @@ main() {
     trap "rm -rf '$folder' '$bin/mantel.new'" EXIT
 
     echo "Downloading mantel $version"
+    file=mantel-$arch-linux.tar.gz
     link=https://github.com/$repo/releases/download/$version/$file
-    get -o "$folder/$file" "$link" || fail "cannot download mantel $version"
+    get -o "$folder/$file" "$link" || fail "cannot download mantel $version$only_pi"
     get -o "$folder/$file.sha256" "$link.sha256" || fail "cannot download the checksum of mantel $version"
     (cd "$folder" && sha256sum --check --quiet "$file.sha256") ||
         fail "the download is damaged. Try again"
@@ -104,7 +110,7 @@ main() {
     *":$bin:"*) echo "Run \`mantel start\` to show it." ;;
     *) echo "Run \`~/.local/bin/mantel start\` to show it. After your next login, \`mantel\` is enough." ;;
     esac
-    if [ -z "$installed" ]; then
+    if [ -z "$installed" ] && [ "$arch" = aarch64 ]; then
         echo "The screen stays black for about four minutes the first time, while the Pi prepares its graphics."
     fi
 }

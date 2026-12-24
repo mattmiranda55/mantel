@@ -291,7 +291,7 @@ how the features before them were done.
 
 **14. Linux on x86_64**
 - [x] 14.1 Build and publish it
-- [ ] 14.2 Install and update it
+- [x] 14.2 Install and update it
 
 **15. Easier to set up**
 - [ ] 15.1 Better messages for typing mistakes

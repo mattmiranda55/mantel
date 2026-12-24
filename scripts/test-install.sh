@@ -32,7 +32,7 @@ esac'
 
 # Makes the releases that GitHub has, in the order of its list.
 releases() {
-    local tag beta folder
+    local tag beta folder file
     for tag in "$@"; do
         folder=$root/web/$tag
         mkdir -p "$folder"
@@ -43,8 +43,9 @@ case \$1 in
 esac"
         chmod +x "$folder/mantel"
         echo licenses >"$folder/THIRD-PARTY.md"
-        (cd "$folder" && tar czf mantel-aarch64-linux.tar.gz THIRD-PARTY.md mantel &&
-            sha256sum mantel-aarch64-linux.tar.gz >mantel-aarch64-linux.tar.gz.sha256)
+        for file in mantel-{aarch64,x86_64}-linux.tar.gz; do
+            (cd "$folder" && tar czf "$file" THIRD-PARTY.md mantel && sha256sum "$file" >"$file.sha256")
+        done
     done
     for tag in "$@"; do
         beta=false
@@ -125,6 +126,15 @@ echo mine >"$HOME/.config/mantel.toml"
 expect v0.2.0 "Your config is still"
 [ "$(cat "$HOME/.config/mantel.toml")" = mine ]
 [ ! -e "$root/ran" ]
+
+echo "A PC"
+home
+expect v0.2.0 "Run \`" ARCH=x86_64
+home
+expect v0.2.0 "four minutes"
+home v0.1.0
+rm "$root"/web/v0.2.0/mantel-x86_64-linux.tar.gz*
+expect v0.1.0 "only for the Raspberry Pi" ARCH=x86_64
 
 echo "Things that go wrong"
 home v0.1.0
