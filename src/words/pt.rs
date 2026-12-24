@@ -47,6 +47,9 @@ pub static PT: Words = Words {
     days_ago: Count("há {} dia", "há {} dias"),
 
     feels_like: "Sensação de {}",
+    wind: "Vento",
+    humidity: "Umidade",
+    compass: ["N", "NE", "L", "SE", "S", "SO", "O", "NO"],
     warning: "{name} até {time}",
     weather: [
         (0, "Céu limpo"),

@@ -47,6 +47,9 @@ pub static NL: Words = Words {
     days_ago: Count("{} dag geleden", "{} dagen geleden"),
 
     feels_like: "Voelt als {}",
+    wind: "Wind",
+    humidity: "Luchtvochtigheid",
+    compass: ["N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"],
     warning: "{name} tot {time}",
     weather: [
         (0, "Helder"),

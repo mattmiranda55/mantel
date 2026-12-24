@@ -28,6 +28,19 @@ pub struct Period {
     pub rain: Option<f64>,
     pub sky: Option<Sky>,
     pub words: Description,
+    pub details: Details,
+}
+
+/// More about the weather now, as far as the source knows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Details {
+    /// In miles or kilometers an hour.
+    pub wind: Option<f64>,
+    /// Where the wind comes from, in degrees from north.
+    pub from: Option<f64>,
+    /// In percent.
+    pub humidity: Option<f64>,
+    pub uv: Option<f64>,
 }
 
 /// What the weather is like.

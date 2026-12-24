@@ -13,7 +13,7 @@ use super::{
 };
 use crate::sun::Place;
 use crate::words::{Words, fill};
-use forecast::{Day, Description, Forecast, Period};
+use forecast::{Day, Description, Details, Forecast, Period};
 use icons::Icons;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -71,6 +71,13 @@ struct Settings {
     /// Shows the chance of rain or snow.
     #[serde(default)]
     rain: bool,
+    // More about the weather now.
+    #[serde(default)]
+    wind: bool,
+    #[serde(default)]
+    humidity: bool,
+    #[serde(default)]
+    uv: bool,
     /// Shows what the weather service warns about.
     #[serde(default)]
     warnings: bool,
@@ -143,6 +150,14 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     }
     if s.warnings && matches!(s.source, Source::OpenMeteo) {
         return Err("warnings only works with weather.gov, in the United States".into());
+    }
+    if s.uv && matches!(s.source, Source::WeatherGov) {
+        return Err("uv only works with open-meteo".into());
+    }
+    for (name, on) in [("wind", s.wind), ("humidity", s.humidity), ("uv", s.uv)] {
+        if on && !s.current {
+            return Err(format!("{name} needs current"));
+        }
     }
     let (get, credit): (Get, _) = match s.source {
         Source::WeatherGov => {
@@ -322,6 +337,29 @@ impl Weather {
         })
     }
 
+    fn details(&self, details: &Details, words: &Words) -> Vec<String> {
+        let s = &self.settings;
+        let wind = details.wind.filter(|_| s.wind).map(|wind| {
+            let unit = match s.units {
+                Units::Imperial => "mph",
+                Units::Metric => "km/h",
+            };
+            let from = details.from.filter(|_| wind.round() > 0.0);
+            let from = from.map(|from| words.compass[(from / 45.0).round() as usize % 8]);
+            let wind = format!(
+                "{} {wind:.0} {unit} {}",
+                words.wind,
+                from.unwrap_or_default()
+            );
+            wind.trim_end().to_owned()
+        });
+        let humidity = details.humidity.filter(|_| s.humidity);
+        let humidity = humidity.map(|humidity| format!("{} {humidity:.0}%", words.humidity));
+        let uv = details.uv.filter(|_| s.uv);
+        let uv = uv.map(|uv| format!("UV {uv:.0}"));
+        [wind, humidity, uv].into_iter().flatten().collect()
+    }
+
     fn current(&self, period: &Period, look: &Look) -> El {
         let h = look.size;
         let feels = period.feels_like.map(degrees);
@@ -338,11 +376,21 @@ impl Weather {
                 .truncate()
                 .opacity(0.7)
         });
+        let details = self.details(&period.details, look.words);
+        // In a narrow place it goes on in a second line.
+        let details = (!details.is_empty()).then(|| {
+            let whole = details.iter().map(|part| part.replace(' ', "\u{a0}"));
+            let line = whole.collect::<Vec<_>>().join("\u{a0}\u{a0}·\u{a0} ");
+            self.text(line, h * 0.17, 500.0, look)
+                .max_lines(2)
+                .opacity(0.7)
+        });
         let words = col()
             .grow(1.0)
             .min_w(0.0)
             .child(self.text(degrees(period.temperature), h * 0.5, 600.0, look))
-            .children(words);
+            .children(words)
+            .children(details);
         row()
             .items_center()
             .gap(h * 0.12)
@@ -486,6 +534,8 @@ mod tests {
                 "warnings = true\nsource = 'open-meteo'",
                 "only works with weather.gov",
             ),
+            ("uv = true", "uv only works with open-meteo"),
+            ("wind = true\ncurrent = false", "wind needs current"),
             ("units = 'kelvin'", "kelvin"),
             ("source = 'almanac'", "open-meteo"),
             ("color = 'blue'", "blue"),

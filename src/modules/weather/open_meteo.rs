@@ -1,7 +1,7 @@
 //! Reads forecasts from Open-Meteo, which needs no key and covers the whole world.
 
 use super::Units;
-use super::forecast::{Description, Forecast, Period, Sky};
+use super::forecast::{Description, Details, Forecast, Period, Sky};
 use crate::modules::fetch;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -14,6 +14,7 @@ use ureq::Agent;
 const DAYS: usize = 8;
 const FIELDS: &str = "temperature_2m,apparent_temperature,weather_code,is_day";
 const RAIN: &str = "precipitation_probability";
+const DETAILS: &str = "wind_speed_10m,wind_direction_10m,relative_humidity_2m,uv_index";
 const HOUR: i64 = 3600;
 /// The current weather is up to 15 minutes old when it arrives, and the next comes 10 minutes later.
 const CURRENT_LASTS: i64 = 30 * 60;
@@ -39,6 +40,11 @@ struct Moment {
     is_day: u8,
     /// Only for whole hours, and not for all of them everywhere.
     precipitation_probability: Option<f64>,
+    // Only for now.
+    wind_speed_10m: Option<f64>,
+    wind_direction_10m: Option<f64>,
+    relative_humidity_2m: Option<f64>,
+    uv_index: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +89,10 @@ impl Hourly {
             weather_code: self.weather_code[i],
             is_day: self.is_day[i],
             precipitation_probability: self.precipitation_probability[i],
+            wind_speed_10m: None,
+            wind_direction_10m: None,
+            relative_humidity_2m: None,
+            uv_index: None,
         };
         Ok((0..count).map(moment).collect())
     }
@@ -104,6 +114,12 @@ impl Moment {
             rain: self.precipitation_probability,
             sky: sky(self.weather_code),
             words: Description::Code(self.weather_code),
+            details: Details {
+                wind: self.wind_speed_10m,
+                from: self.wind_direction_10m,
+                humidity: self.relative_humidity_2m,
+                uv: self.uv_index,
+            },
         })
     }
 }
@@ -159,6 +175,7 @@ fn half(
         rain,
         sky: sky(code),
         words: Description::Code(code),
+        details: Details::default(),
     }))
 }
 
@@ -207,9 +224,9 @@ fn forecast(current: Moment, moments: &[Moment], zone: TimeZone) -> Result<Forec
 
 impl Source {
     pub fn new(latitude: f64, longitude: f64, units: Units) -> Self {
-        let unit = match units {
-            Units::Imperial => "fahrenheit",
-            Units::Metric => "celsius",
+        let (unit, wind) = match units {
+            Units::Imperial => ("fahrenheit", "mph"),
+            Units::Metric => ("celsius", "kmh"),
         };
         Self {
             agent: fetch::agent(),
@@ -217,7 +234,7 @@ impl Source {
             link: format!(
                 "https://api.open-meteo.com/v1/forecast?latitude={latitude:.4}&longitude={longitude:.4}\
                  &timezone=auto&timeformat=unixtime&forecast_days={DAYS}&temperature_unit={unit}\
-                 &current={FIELDS}&hourly={FIELDS},{RAIN}"
+                 &wind_speed_unit={wind}&current={FIELDS},{DETAILS}&hourly={FIELDS},{RAIN}"
             ),
         }
     }
@@ -245,7 +262,9 @@ mod tests {
         let text = format!(
             r#"{{"timezone": "{zone}", "utc_offset_seconds": 0,
             "current": {{"time": {}, "interval": 900, "temperature_2m": 20.6,
-                "apparent_temperature": 18.2, "weather_code": 61, "is_day": 0}},
+                "apparent_temperature": 18.2, "weather_code": 61, "is_day": 0,
+                "wind_speed_10m": 12.4, "wind_direction_10m": 350, "relative_humidity_2m": 60,
+                "uv_index": 3.35}},
             "hourly": {{"time": [{}], "temperature_2m": [{}], "apparent_temperature": [{}],
                 "weather_code": [{}], "is_day": [{}], "precipitation_probability": [{}]}}}}"#,
             start + 900,
@@ -432,7 +451,7 @@ mod tests {
     #[test]
     fn units_are_asked_for() {
         let link = |units| Source::new(48.8584, 2.2945, units).link;
-        assert!(link(Units::Metric).contains("temperature_unit=celsius"));
+        assert!(link(Units::Metric).contains("temperature_unit=celsius&wind_speed_unit=kmh&"));
         assert!(link(Units::Imperial).contains("temperature_unit=fahrenheit"));
         assert!(link(Units::Metric).contains("latitude=48.8584&longitude=2.2945&"));
     }

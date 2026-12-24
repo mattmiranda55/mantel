@@ -197,6 +197,8 @@ longitude = -77.0353
 | `today` | `true` | `false` starts with tomorrow. |
 | `feels_like` | `true` | What it feels like, if that differs. |
 | `words` | `true` | Such as "Partly cloudy". |
+| `wind`, `humidity` | `false` | The wind and the humidity now. |
+| `uv` | `false` | The UV index now. Only with open-meteo. |
 | `icons` | `true` | |
 | `lows` | `true` | The low of each day's night. |
 | `rain` | `false` | The chance of rain or snow, from 10%. |

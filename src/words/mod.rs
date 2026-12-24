@@ -50,6 +50,10 @@ pub struct Words {
     pub days_ago: Count,
 
     pub feels_like: &'static str,
+    pub wind: &'static str,
+    pub humidity: &'static str,
+    /// From north to northwest.
+    pub compass: [&'static str; 8],
     /// With `{name}` and `{time}`.
     pub warning: &'static str,
     /// By the code that Open-Meteo sends.

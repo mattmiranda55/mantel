@@ -1,7 +1,7 @@
 //! Reads forecasts from weather.gov, which needs no key and covers the United States.
 
 use super::Units;
-use super::forecast::{Description, Forecast, Period, Sky};
+use super::forecast::{Description, Details, Forecast, Period, Sky};
 use crate::modules::fetch;
 use jiff::ToSpan;
 use jiff::civil::DateTime;
@@ -71,6 +71,8 @@ struct RawPeriod {
     relative_humidity: Option<Measure>,
     probability_of_precipitation: Option<Measure>,
     wind_speed: Option<String>,
+    /// Such as "NNW".
+    wind_direction: Option<String>,
     icon: Option<String>,
     short_forecast: String,
 }
@@ -107,12 +109,26 @@ fn feels_like(t: f64, humidity: f64, wind: f64) -> f64 {
     }
 }
 
+/// Reads a point of the compass.
+fn degrees(point: &str) -> Option<f64> {
+    let points = [
+        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW",
+        "NW", "NNW",
+    ];
+    let index = points.iter().position(|each| *each == point)?;
+    Some(index as f64 * 22.5)
+}
+
 impl RawPeriod {
+    /// Reads "15 mph", "5 to 10 mph" or "24 km/h".
+    fn wind(&self) -> Option<f64> {
+        let words = self.wind_speed.as_ref()?.split(' ');
+        words.filter_map(|word| word.parse().ok()).next_back()
+    }
+
     fn feels_like(&self) -> Option<f64> {
         let humidity = self.relative_humidity.as_ref()?.value?;
-        // Wind reads "15 mph", "5 to 10 mph" or "24 km/h".
-        let words = self.wind_speed.as_ref()?.split(' ');
-        let wind: f64 = words.filter_map(|word| word.parse().ok()).next_back()?;
+        let wind = self.wind()?;
         Some(if self.temperature_unit == "C" {
             let t = self.temperature * 1.8 + 32.0;
             (feels_like(t, humidity, wind / 1.609344) - 32.0) / 1.8
@@ -125,6 +141,12 @@ impl RawPeriod {
         let local: DateTime = self.start_time.parse()?;
         let sky = self.icon.as_deref().and_then(Sky::from_icon);
         let feels_like = self.feels_like();
+        let details = Details {
+            wind: self.wind(),
+            from: self.wind_direction.as_deref().and_then(degrees),
+            humidity: self.relative_humidity.as_ref().and_then(|h| h.value),
+            uv: None,
+        };
         Ok(Period {
             start: self.start_time.parse()?,
             end: self.end_time.parse()?,
@@ -141,6 +163,7 @@ impl RawPeriod {
                 .and_then(|rain| rain.value),
             sky,
             words: Description::Text(self.short_forecast),
+            details,
         })
     }
 }
@@ -278,6 +301,22 @@ mod tests {
         assert_eq!(now("2026-12-24T03:00"), None);
         let next = forecast.changes_after(at("2026-12-24T02:00"));
         assert_eq!(next, Some(at("2026-12-24T03:00")));
+    }
+
+    #[test]
+    fn details_can_be_missing() {
+        let details = |more: &str| {
+            let hour = period("2026-12-24T01:00", "2026-12-24T02:00", false, 61, "few");
+            let hour = hour.replace(r#""windSpeed": "5 mph""#, more);
+            let d = read(&[hour]).remove(0).details;
+            (d.wind, d.from, d.humidity)
+        };
+        let all = r#""windSpeed": "5 to 10 mph", "windDirection": "NNW", "relativeHumidity": {"value": 61}"#;
+        assert_eq!(details(all), (Some(10.0), Some(337.5), Some(61.0)));
+        let calm =
+            r#""windSpeed": "0 mph", "windDirection": "", "relativeHumidity": {"value": null}"#;
+        assert_eq!(details(calm), (Some(0.0), None, None));
+        assert_eq!(details(r#""windSpeed": null"#), (None, None, None));
     }
 
     #[test]

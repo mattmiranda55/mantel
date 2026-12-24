@@ -74,6 +74,13 @@ def open_meteo(query):
             "precipitation_probability": max(0, (rain or 0) - abs(at.hour - 14) * 5),
         }
 
+    details = {
+        "interval": 900,
+        "wind_speed_10m": 19.4 if metric else 12.1,
+        "wind_direction_10m": 230,
+        "relative_humidity_2m": 60,
+        "uv_index": 3.35,
+    }
     count = int(query.get("forecast_days", ["7"])[0]) * 24
     hours = [
         moment(datetime.fromtimestamp(start.timestamp() + i * HOUR, place))
@@ -81,7 +88,7 @@ def open_meteo(query):
     ]
     return {
         "timezone": str(place),
-        "current": moment(now) | {"interval": 900},
+        "current": moment(now) | details,
         "hourly": {key: [hour[key] for hour in hours] for key in hours[0]},
     }
 
@@ -139,7 +146,8 @@ def weather_gov(path, query):
             "temperatureUnit": "C" if metric else "F",
             "relativeHumidity": {"value": 60},
             "probabilityOfPrecipitation": {"value": rain},
-            "windSpeed": "5 to 10 mph",
+            "windSpeed": "10 to 20 km/h" if metric else "5 to 10 mph",
+            "windDirection": "NNW",
             "icon": f"https://api.weather.gov/icons/land/{side}/{icon}?size=medium",
             "shortForecast": words,
         }
