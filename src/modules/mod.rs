@@ -9,6 +9,7 @@ mod fetch;
 pub mod flip_clock;
 pub mod images;
 pub mod news;
+pub mod script;
 pub mod sports;
 pub mod weather;
 
@@ -27,6 +28,7 @@ pub const KINDS: &[Kind] = &[
     calendar::KIND,
     sports::KIND,
     images::KIND,
+    script::KIND,
 ];
 
 pub struct Kind {

@@ -508,14 +508,16 @@ mod tests {
     #[test]
     fn export_hides_what_is_private_in_labelled_sections() {
         let place = "x = 1\ny = 1\nsize = 1\n";
-        for enabled in ["", "'weather', 'weather.a', 'images.a'"] {
+        for enabled in ["", "'weather', 'weather.a', 'images.a', 'script.a'"] {
             let text = format!(
                 "[modules]\nenabled = [{enabled}]\n\
                 [weather]\n{place}latitude = 11.5\nlongitude = 22.5\n\
                 [weather.a]\n{place}latitude = 33.5\nlongitude = 44.5\nunits = 'metric'\n\
                 [images.a]\n{place}key_id = 'secret1'\nsecret_key = 'secret2'\n\
                 link = 'https://secret3.test/b'\n\
-                [images.unplaced]\nkey_id = 'secret4'"
+                [images.unplaced]\nkey_id = 'secret4'\n\
+                [script.a]\n{place}command = 'curl -u me:secret5 x.test'\n\
+                [script.b]\ncommand = 'secret6'"
             );
             let shown = export(&text).unwrap();
             for private in ["11.5", "22.5", "33.5", "44.5", "secret"] {
@@ -524,7 +526,7 @@ mod tests {
                     "{shown}"
                 );
             }
-            assert_eq!(shown.matches(HIDDEN).count(), 8, "{shown}");
+            assert_eq!(shown.matches(HIDDEN).count(), 10, "{shown}");
             assert!(shown.contains("[weather.a]") && shown.contains("metric"));
         }
     }
