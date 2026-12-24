@@ -222,6 +222,8 @@ width = "30%"
 events = 5                # the most to show
 days = 365                # how far ahead to look
 hours = 12                # or 24
+dots = true               # the colors that show which calendar an event is from
+times = true              # false only shows the day
 calendars = [
   { link = "webcal://example.com/family.ics", color = "#ff6b6b" },
   { link = "https://example.com/work.ics" },
@@ -244,6 +246,8 @@ teams = ["nba/ny", "nfl/nyg", "ncaab/151"]
 keep = "18h"              # how long a score stays, from the start of the game
 ahead = "168h"            # leaves out games further away than this
 logos = true
+names = true              # false leaves only the logos
+league = true             # "NBA" under the time
 hours = 12                # or 24
 ```
 

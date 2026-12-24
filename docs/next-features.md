@@ -254,7 +254,7 @@ how the features before them were done.
 
 **6. Pick the parts of a module**
 - [x] 6.1 `weather`
-- [ ] 6.2 `sports` and `calendar`
+- [x] 6.2 `sports` and `calendar`
 
 **7. Languages**
 - [ ] 7.1 Move every word on screen to one place

@@ -5,7 +5,7 @@ mod ics;
 use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, problem,
-    settings, twelve, white,
+    settings, twelve, white, yes,
 };
 use ics::{Event, Source};
 use jiff::{ToSpan, ZonedDateTime};
@@ -34,6 +34,12 @@ struct Settings {
     days: i64,
     #[serde(default = "twelve")]
     hours: u8,
+    /// Shows which calendar an event is from.
+    #[serde(default = "yes")]
+    dots: bool,
+    /// Shows the time of day, and not only the day.
+    #[serde(default = "yes")]
+    times: bool,
     #[serde(default = "white")]
     color: String,
 }
@@ -68,7 +74,9 @@ struct Shown {
 struct Events {
     calendars: Vec<Shown>,
     count: usize,
-    time_format: &'static str,
+    dots: bool,
+    /// Leaves out the time of day without it.
+    time_format: Option<&'static str>,
     color: Color,
     now: ZonedDateTime,
     /// When an event starts or ends, or the day does.
@@ -100,7 +108,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Events {
         calendars: calendars.collect::<Result<_, String>>()?,
         count: s.events,
-        time_format: clock_format(s.hours)?,
+        dots: s.dots,
+        time_format: s.times.then_some(clock_format(s.hours)?),
         color: color(&s.color)?,
         now: ZonedDateTime::default(),
         changes_at: 0,
@@ -108,17 +117,16 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 }
 
 /// Says when an event is, or when it ends if it has started.
-fn when(event: &Event, now: &ZonedDateTime, time_format: &str) -> String {
+fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>) -> String {
     let zone = now.time_zone();
     let today = now.date();
     let start = event.start.to_zoned_datetime(zone.clone());
     let end = event.end.to_zoned_datetime(zone.clone());
     if event.start > now.timestamp() {
         let day = day_name(start.date(), today);
-        return if event.all_day {
-            day
-        } else {
-            format!("{day} {}", start.strftime(time_format))
+        return match time_format {
+            Some(format) if !event.all_day => format!("{day} {}", start.strftime(format)),
+            _ => day,
         };
     }
     if event.all_day {
@@ -129,10 +137,10 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: &str) -> String {
             format!("Until {}", day_name(last, today))
         };
     }
-    if end.date() == today {
-        format!("Until {}", end.strftime(time_format))
-    } else {
-        format!("Until {}", day_name(end.date(), today))
+    match time_format {
+        Some(format) if end.date() == today => format!("Until {}", end.strftime(format)),
+        None if end.date() == today => "Today".into(),
+        _ => format!("Until {}", day_name(end.date(), today)),
     }
 }
 
@@ -207,10 +215,11 @@ impl Module for Events {
             return el().children(loaded.then(|| line("No events".into()).opacity(0.6)));
         }
         let events = events.into_iter().map(|(event, dot)| {
+            let dot = || el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot);
             row()
                 .items_center()
                 .gap(h * 0.6)
-                .child(el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot))
+                .children(self.dots.then(dot))
                 .child(line(event.title.clone()).truncate().grow(1.0).min_w(0.0))
                 .child(line(when(event, &self.now, self.time_format)).opacity(0.6))
         });
@@ -231,7 +240,9 @@ mod tests {
         let one = "calendars = [{ link = 'webcal://x.test/a.ics', color = '#f00' }]\n";
         assert_eq!(try_build(one), None);
         assert_eq!(
-            try_build(&format!("{one}events = 3\ndays = 9\nhours = 24")),
+            try_build(&format!(
+                "{one}events = 3\ndays = 9\nhours = 24\ndots = false\ntimes = false"
+            )),
             None
         );
         assert!(try_build("calendars = []").unwrap().contains("empty"));
@@ -258,15 +269,36 @@ mod tests {
                 end: at(end),
                 all_day,
             };
-            when(&event, &now, "%-I:%M %p")
+            [Some("%-I:%M %p"), None].map(|format| when(&event, &now, format))
         };
-        assert_eq!(say("12-24T15:00", "12-24T16:00", false), "Today 3:00 PM");
-        assert_eq!(say("12-25T00:00", "12-26T00:00", true), "Tomorrow");
-        assert_eq!(say("12-27T08:05", "12-27T09:00", false), "Sun 8:05 AM");
-        assert_eq!(say("12-31T00:00", "12-31T23:00", true), "Dec 31");
-        assert_eq!(say("12-24T00:00", "12-25T00:00", true), "Today");
-        assert_eq!(say("12-23T00:00", "12-27T00:00", true), "Until Sat");
-        assert_eq!(say("12-24T09:00", "12-24T10:15", false), "Until 10:15 AM");
-        assert_eq!(say("12-24T09:00", "12-25T10:00", false), "Until Tomorrow");
+        assert_eq!(
+            say("12-24T15:00", "12-24T16:00", false),
+            ["Today 3:00 PM", "Today"]
+        );
+        assert_eq!(
+            say("12-25T00:00", "12-26T00:00", true),
+            ["Tomorrow", "Tomorrow"]
+        );
+        assert_eq!(
+            say("12-27T08:05", "12-27T09:00", false),
+            ["Sun 8:05 AM", "Sun"]
+        );
+        assert_eq!(
+            say("12-31T00:00", "12-31T23:00", true),
+            ["Dec 31", "Dec 31"]
+        );
+        assert_eq!(say("12-24T00:00", "12-25T00:00", true), ["Today", "Today"]);
+        assert_eq!(
+            say("12-23T00:00", "12-27T00:00", true),
+            ["Until Sat", "Until Sat"]
+        );
+        assert_eq!(
+            say("12-24T09:00", "12-24T10:15", false),
+            ["Until 10:15 AM", "Today"]
+        );
+        assert_eq!(
+            say("12-24T09:00", "12-25T10:00", false),
+            ["Until Tomorrow", "Until Tomorrow"]
+        );
     }
 }

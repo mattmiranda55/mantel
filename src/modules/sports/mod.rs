@@ -38,6 +38,11 @@ struct Settings {
     ahead: String,
     #[serde(default = "yes")]
     logos: bool,
+    /// Shows the teams' names. Without them, a team that has no logo still gets its name.
+    #[serde(default = "yes")]
+    names: bool,
+    #[serde(default = "yes")]
+    league: bool,
     #[serde(default = "twelve")]
     hours: u8,
     #[serde(default = "white")]
@@ -60,6 +65,8 @@ struct Shown {
 struct Sports {
     teams: Vec<Shown>,
     logos: bool,
+    names: bool,
+    league: bool,
     time_format: &'static str,
     color: Color,
     cache: Option<ImageCache>,
@@ -75,6 +82,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if s.teams.is_empty() {
         return Err("teams is empty".into());
     }
+    if !s.logos && !s.names {
+        return Err("there is nothing to show with logos and names off".into());
+    }
     let keep = duration("keep", &s.keep)?;
     let ahead = duration("ahead", &s.ahead)?;
     let teams = s.teams.iter().map(|team| {
@@ -86,6 +96,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     Ok(Box::new(Sports {
         teams: teams.collect::<Result<_, String>>()?,
         logos: s.logos,
+        names: s.names,
+        league: s.league,
         time_format: clock_format(s.hours)?,
         color: color(&s.color)?,
         cache: None,
@@ -173,13 +185,15 @@ impl Sports {
         let h = look.size;
         let scored = matches!(game.state, State::On | State::Over);
         let score = side.score.as_deref().filter(|_| scored);
+        let named = self.names || side.logo.is_none();
+        let name = if named { side.name.as_str() } else { "" };
         let lost = game.state == State::Over && !side.won;
         row()
             .items_center()
             .gap(h * 0.14)
             .children(self.logos.then(|| self.logo(side, h * 0.44, look)))
             .child(
-                self.text(&side.name, h * 0.32, look)
+                self.text(name, h * 0.32, look)
                     .truncate()
                     .grow(1.0)
                     .min_w(0.0),
@@ -200,16 +214,23 @@ impl Sports {
         } else {
             status
         };
-        let league = self
-            .text(&game.league.to_uppercase(), h * 0.18, look)
-            .align(Align::End)
-            .opacity(0.5);
+        let league = self.league.then(|| {
+            self.text(&game.league.to_uppercase(), h * 0.18, look)
+                .align(Align::End)
+                .opacity(0.5)
+        });
         let sides = game.sides.iter().map(|side| self.side(game, side, look));
         row()
             .items_center()
             .gap(h * 0.25)
             .child(col().grow(1.0).min_w(0.0).gap(h * 0.08).children(sides))
-            .child(col().w(h * 1.9).gap(h * 0.06).child(status).child(league))
+            .child(
+                col()
+                    .w(h * 1.9)
+                    .gap(h * 0.06)
+                    .child(status)
+                    .children(league),
+            )
     }
 
     fn starts(&self, game: &Game) -> String {
@@ -232,7 +253,7 @@ mod tests {
         let try_build = |section: &str| build(section.parse().unwrap()).err();
         let teams = "teams = ['nba/ny', 'ncaab/151']\n";
         assert_eq!(try_build(teams), None);
-        let full = "keep = '6h'\nahead = '48h'\nlogos = false\nhours = 24";
+        let full = "keep = '6h'\nahead = '48h'\nlogos = false\nleague = false\nhours = 24";
         assert_eq!(try_build(&format!("{teams}{full}")), None);
         for (bad, says) in [
             ("teams = []", "empty"),
@@ -244,6 +265,9 @@ mod tests {
             let error = try_build(bad).unwrap();
             assert!(error.contains(says), "{error}");
         }
+        assert_eq!(try_build(&format!("{teams}names = false")), None);
+        let neither = format!("{teams}names = false\nlogos = false");
+        assert!(try_build(&neither).unwrap().contains("nothing to show"));
         assert!(
             try_build(&format!("{teams}keep = 'x'"))
                 .unwrap()
