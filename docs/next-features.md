@@ -277,7 +277,7 @@ how the features before them were done.
 
 **11. More calendar**
 - [x] 11.1 Events under a heading for each day
-- [ ] 11.2 A month
+- [x] 11.2 A month
 
 **12. Control it from the command line**
 - [ ] 12.1 The socket, and `mantel page`

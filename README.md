@@ -283,11 +283,19 @@ days = 365                # how far ahead to look
 hours = 12                # or 24
 dots = true               # the colors that show which calendar an event is from
 times = true              # false only shows the day
-layout = "list"           # or "days", with a heading for each day
+layout = "list"           # or "days", with a heading for each day, or "month"
 calendars = [
   { link = "webcal://example.com/family.ics", color = "#ff6b6b" },
   { link = "https://example.com/work.ics" },
 ]
+```
+
+`layout = "month"` draws the whole month, with a dot under a day for each calendar that has something on it, up to
+three. `events`, `days`, `hours` and `times` do nothing there, but it has two settings of its own:
+
+```toml
+week_starts = "sunday"    # or "monday"
+heading = true            # the month's name
 ```
 
 This works with the ICS links that iCloud, Google and Outlook give you for a calendar. Anyone with such

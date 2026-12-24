@@ -13,6 +13,7 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use std::collections::HashMap;
+use std::ops::Range;
 use ureq::Agent;
 
 /// Far more than the repeats in a real calendar, to stop a rule that repeats every second.
@@ -21,7 +22,7 @@ const MOST: usize = 1_000_000;
 pub struct Source {
     agent: Agent,
     link: String,
-    days: i64,
+    days: Range<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,8 +35,8 @@ pub struct Event {
 }
 
 impl Source {
-    /// `days` is how far ahead to look.
-    pub fn new(link: &str, days: i64) -> Self {
+    /// `days` is what to read, counted from now. What is over by then is left out.
+    pub fn new(link: &str, days: Range<i64>) -> Self {
         // Calendar apps hand out webcal links, which are web links under another name.
         let link = match link.strip_prefix("webcal://") {
             Some(rest) => format!("https://{rest}"),
@@ -64,22 +65,29 @@ impl Source {
             name,
             &String::from_utf8_lossy(&text),
             &ZonedDateTime::now(),
-            self.days,
+            &self.days,
         )
         .map_err(|e| format!("{host}: {e}"))
     }
 }
 
-/// The events that aren't over at `now`, up to `days` later, soonest first.
-fn events(name: &str, text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<Event>, String> {
+/// The events on `days`, counted from `now`, soonest first.
+fn events(
+    name: &str,
+    text: &str,
+    now: &ZonedDateTime,
+    days: &Range<i64>,
+) -> Result<Vec<Event>, String> {
     let zone = now.time_zone();
     let zone_name = zone.iana_name().ok_or("this machine has no time zone")?;
     let default: Tz = zone_name
         .parse()
         .map_err(|()| format!("calendars don't know the time zone {zone_name}"))?;
-    let until = now
-        .checked_add(days.days())
-        .map_err(|e| format!("days is too high: {e}"))?;
+    let day = |days: i64| {
+        let day = now.checked_add(days.days());
+        day.map_err(|e| format!("days is too high: {e}"))
+    };
+    let (from, until) = (day(days.start)?, day(days.end)?);
 
     let mut parser = Parser::new(text);
     let mut events = Vec::new();
@@ -98,8 +106,8 @@ fn events(name: &str, text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<
     if !found {
         return Err("this is not a calendar".into());
     }
-    let (now, until) = (now.timestamp(), until.timestamp());
-    events.retain(|event| event.end > now && event.start < until);
+    let (from, until) = (from.timestamp(), until.timestamp());
+    events.retain(|event| event.end > from && event.start < until);
     events.sort_by(|a, b| (a.start, !a.all_day, &a.title).cmp(&(b.start, !b.all_day, &b.title)));
     Ok(events)
 }
@@ -252,9 +260,13 @@ mod tests {
     use super::*;
 
     fn show(parts: &str, now: &str, days: i64) -> Vec<String> {
+        show_between(parts, now, 0..days)
+    }
+
+    fn show_between(parts: &str, now: &str, days: Range<i64>) -> Vec<String> {
         let text = format!("BEGIN:VCALENDAR\nVERSION:2.0\n{parts}\nEND:VCALENDAR\n");
         let now: ZonedDateTime = format!("{now}[America/New_York]").parse().unwrap();
-        let events = events("calendar", &text.replace('\n', "\r\n"), &now, days).unwrap();
+        let events = events("calendar", &text.replace('\n', "\r\n"), &now, &days).unwrap();
         let events = events.iter().map(|e| {
             let start = e.start.to_zoned_datetime(now.time_zone().clone());
             let format = if e.all_day { "%m-%d" } else { "%m-%d %H:%M" };
@@ -394,7 +406,25 @@ mod tests {
     #[test]
     fn a_web_page_is_not_a_calendar() {
         let now = "2026-12-24T08:00:00[America/New_York]".parse().unwrap();
-        let error = events("calendar", "<html>Sign in</html>", &now, 5).unwrap_err();
+        let error = events("calendar", "<html>Sign in</html>", &now, &(0..5)).unwrap_err();
         assert!(error.contains("not a calendar"));
+    }
+
+    #[test]
+    fn a_month_has_the_days_before_today() {
+        let weekly = event(
+            "a",
+            "Class",
+            "DTSTART;TZID=America/New_York:20100107T090000\nDURATION:PT1H\nRRULE:FREQ=WEEKLY",
+        );
+        let trip = event(
+            "b",
+            "Trip",
+            "DTSTART;VALUE=DATE:20261213\nDTEND;VALUE=DATE:20261215",
+        );
+        assert_eq!(
+            show_between(&format!("{weekly}{trip}"), "2026-12-24T08:00:00", -10..5),
+            ["12-13 Trip", "12-17 09:00 Class", "12-24 09:00 Class"]
+        );
     }
 }

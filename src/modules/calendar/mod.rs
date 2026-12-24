@@ -1,6 +1,7 @@
 //! `[calendar]`: what is coming up in ICS calendars.
 
 mod ics;
+mod month;
 
 use super::fetch::Fetch;
 use super::{
@@ -9,8 +10,9 @@ use super::{
 };
 use crate::words::{Words, fill};
 use ics::{Event, Source};
-use jiff::{ToSpan, ZonedDateTime};
-use rune::{Color, El, TextStyle, col, el, row, text};
+use jiff::civil::{Date, Weekday};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
+use rune::{Align, Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
@@ -43,6 +45,12 @@ struct Settings {
     times: bool,
     #[serde(default)]
     layout: Layout,
+    /// Only for a month.
+    #[serde(default)]
+    week_starts: WeekStart,
+    /// Writes the month's name over it.
+    #[serde(default = "yes")]
+    heading: bool,
     #[serde(default = "white")]
     color: String,
 }
@@ -54,6 +62,16 @@ enum Layout {
     List,
     /// Under a heading for each day.
     Days,
+    /// The whole month, with dots for the events.
+    Month,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum WeekStart {
+    #[default]
+    Sunday,
+    Monday,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +108,8 @@ struct Events {
     /// Leaves out the time of day without it.
     time_format: Option<&'static str>,
     layout: Layout,
+    week_starts: Weekday,
+    heading: bool,
     color: Color,
     now: ZonedDateTime,
     /// When an event starts or ends, or the day does.
@@ -107,13 +127,18 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if !(1..=3650).contains(&s.days) {
         return Err(format!("days is {}, but goes from 1 to 3650", s.days));
     }
+    let days = if s.layout == Layout::Month {
+        month::REACH
+    } else {
+        0..s.days
+    };
     let calendars = s.calendars.iter().map(|calendar| {
         let schemes = ["https://", "http://", "webcal://"];
         if !schemes.iter().any(|s| calendar.link.starts_with(s)) {
             return Err("each calendar's link has to start with https:// or webcal://".into());
         }
         Ok(Shown {
-            source: Some(Source::new(&calendar.link, s.days)),
+            source: Some(Source::new(&calendar.link, days.clone())),
             fetch: None,
             color: color(&calendar.color)?,
         })
@@ -124,6 +149,11 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         dots: s.dots,
         time_format: s.times.then_some(clock_format(s.hours)?),
         layout: s.layout,
+        week_starts: match s.week_starts {
+            WeekStart::Sunday => Weekday::Sunday,
+            WeekStart::Monday => Weekday::Monday,
+        },
+        heading: s.heading,
         color: color(&s.color)?,
         now: ZonedDateTime::default(),
         changes_at: 0,
@@ -200,6 +230,98 @@ impl Events {
     }
 }
 
+impl Events {
+    fn text(&self, what: &str, size: f32, look: &Look) -> El {
+        text(what)
+            .font(TextStyle::new(size, 500.0).family(look.font))
+            .color(self.color)
+    }
+
+    /// The colors of the calendars with something on a date, up to three.
+    fn dots_on(&self, date: Date) -> impl Iterator<Item = Color> {
+        let zone = self.now.time_zone();
+        let day = |at: Timestamp| at.to_zoned_datetime(zone.clone()).date();
+        let is_on = move |event: &Event| {
+            // An event that ends at midnight isn't on that day any more.
+            let last = event
+                .end
+                .saturating_sub(1.nanosecond())
+                .expect("no calendar units");
+            (day(event.start)..=day(last.max(event.start))).contains(&date)
+        };
+        let busy = move |calendar: &&Shown| {
+            let mut events = calendar.fetch.iter().flat_map(|f| &f.value).flatten();
+            events.any(is_on)
+        };
+        self.calendars
+            .iter()
+            .filter(busy)
+            .map(|calendar| calendar.color)
+            .take(3)
+    }
+
+    fn month(&self, look: &Look) -> El {
+        let h = look.size;
+        let cell = look.width.unwrap_or(h * 22.0) / 7.0;
+        let today = self.now.date();
+        let first = month::first_day(today, self.week_starts);
+        let heading = self.heading.then(|| {
+            let name = look.words.time("%B %Y", &self.now);
+            self.text(&name, h * 1.2, look)
+                .align(Align::Center)
+                .pb(h * 0.4)
+        });
+        let names = month::days(first).take(7).map(|day| {
+            self.text(look.words.weekday(day), h * 0.8, look)
+                .align(Align::Center)
+                .w(cell)
+                .opacity(0.6)
+        });
+        let day = |date: Date| {
+            let number = self
+                .text(&date.day().to_string(), h, look)
+                .align(Align::Center);
+            let round = el().size(h * 1.8, h * 1.8).radius(h * 0.9).center();
+            let number = if date == today {
+                round.fill(self.color).child(number.color(Color::BLACK))
+            } else {
+                round.child(number)
+            };
+            let dots = self.dots_on(date).filter(|_| self.dots);
+            let dots = dots.map(|dot| el().size(h * 0.32, h * 0.32).radius(h * 0.16).fill(dot));
+            let dots = row().h(h * 0.32).gap(h * 0.16).children(dots);
+            let day = col()
+                .w(cell)
+                .items_center()
+                .gap(h * 0.1)
+                .child(number)
+                .child(dots);
+            if date.month() == today.month() {
+                day
+            } else {
+                day.opacity(0.35)
+            }
+        };
+        let days: Vec<_> = month::days(first).collect();
+        let weeks = days
+            .chunks(7)
+            .map(|week| row().children(week.iter().copied().map(day)));
+        let problems = self.calendars.iter().flat_map(|c| &c.fetch);
+        let mut problems = problems
+            .filter(|f| f.value.is_none())
+            .flat_map(|f| &f.problem);
+        col()
+            .children(heading)
+            .child(row().pb(h * 0.2).children(names))
+            .child(col().gap(h * 0.3).children(weeks))
+            .children(
+                problems
+                    .next()
+                    .map(|why| problem(look.name, why, look).w(cell * 7.0)),
+            )
+    }
+}
+
 impl Module for Events {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let mut heard = false;
@@ -236,6 +358,9 @@ impl Module for Events {
     }
 
     fn view(&self, look: &Look) -> El {
+        if self.layout == Layout::Month {
+            return self.month(look);
+        }
         let h = look.size;
         let line = |what: String| {
             text(what)
@@ -302,7 +427,7 @@ mod tests {
         assert_eq!(try_build(one), None);
         assert_eq!(
             try_build(&format!(
-                "{one}events = 3\ndays = 9\nhours = 24\ndots = false\ntimes = false\nlayout = 'days'"
+                "{one}events = 3\ndays = 9\nhours = 24\ndots = false\ntimes = false\nlayout = 'days'\nweek_starts = 'monday'\nheading = false"
             )),
             None
         );
@@ -315,6 +440,7 @@ mod tests {
             ("days = 0", "days"),
             ("hours = 13", "13"),
             ("layout = 'year'", "year"),
+            ("week_starts = 'friday'", "friday"),
         ] {
             assert!(try_build(&format!("{one}{bad}")).unwrap().contains(says));
         }
