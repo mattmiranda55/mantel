@@ -100,7 +100,10 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 
 /// The headline after `shown`, or the newest if that one is gone from the list or was the last.
 fn following<'a>(headlines: &'a [Headline], shown: Option<&Headline>) -> Option<&'a Headline> {
-    let index = headlines.iter().position(|h| Some(h) == shown);
+    // The rest can change, such as a summary that counts comments.
+    let index = headlines
+        .iter()
+        .position(|h| shown.is_some_and(|shown| h.title == shown.title));
     index
         .and_then(|index| headlines.get(index + 1))
         .or(headlines.first())
@@ -142,6 +145,12 @@ impl Module for News {
                 None => Wake::Never,
             },
         }
+    }
+
+    /// If every headline is hidden.
+    fn is_empty(&self) -> bool {
+        let fetch = self.fetch.as_ref();
+        self.shown.is_none() && fetch.is_some_and(|f| f.value.is_some() && f.problem.is_none())
     }
 
     fn view(&self, look: &Look) -> El {
@@ -239,5 +248,8 @@ mod tests {
         assert_eq!(after(Some("b")), "a");
         assert_eq!(after(Some("gone")), "a");
         assert_eq!(following(&[], None), None);
+        let mut changed = headline("a", None);
+        changed.summary = Some("9 comments".into());
+        assert_eq!(following(&list, Some(&changed)), Some(&list[1]));
     }
 }

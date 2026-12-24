@@ -1,6 +1,6 @@
 //! Reads headlines from RSS and Atom feeds.
 
-use super::html::plain;
+use super::html::{plain, title};
 use crate::modules::Hidden;
 use crate::modules::fetch::{self, host};
 use std::collections::HashSet;
@@ -74,14 +74,14 @@ impl Feeds {
 
 fn parse(text: &[u8], host: &str) -> Result<Vec<Headline>, String> {
     let feed = feed_rs::parser::parse(text).map_err(|e| format!("this is not a news feed: {e}"))?;
-    let source = feed.title.map_or(host.to_owned(), |t| plain(&t.content));
+    let source = feed.title.map_or(host.to_owned(), |t| title(&t.content));
     let headlines = feed.entries.into_iter().filter_map(|entry| {
         let summary = entry.summary.map(|text| text.content);
         let summary = summary.or(entry.content.and_then(|content| content.body));
         // Some feeds put the whole article there.
         let summary = summary.map(|text| plain(&text).chars().take(LONGEST).collect());
         Some(Headline {
-            title: plain(&entry.title?.content),
+            title: title(&entry.title?.content),
             summary: summary.filter(|text: &String| !text.is_empty()),
             source: source.clone(),
             published: entry

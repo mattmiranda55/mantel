@@ -17,7 +17,7 @@ use toml::Table;
 
 pub const KIND: Kind = Kind {
     name: "sun",
-    private: &["latitude", "longitude"],
+    private: &["latitude", "longitude", "timezone"],
     build,
 };
 

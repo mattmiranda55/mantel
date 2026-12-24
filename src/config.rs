@@ -892,6 +892,12 @@ mod tests {
             twice.starts_with("line 3: ") && twice.contains("\nline 5: "),
             "{twice}"
         );
+        let inside = error(
+            "[modules]\nenabled = ['date']\n[date]\nx = 1\nsize = 1\ny = 'a'\n\
+            when = { weekdays = ['mon'] }",
+        );
+        let lines: Vec<_> = inside.lines().map(|line| &line[..14]).collect();
+        assert_eq!(lines, ["line 6: [date]", "line 7: [date]"]);
         // Every line that isn't TOML, too.
         let broken = error(
             "[modules]\nenabled = [\"date\"]\n[date]\nx = = 1\ny = 5 5\nsize = 1\nsize = 2\n",

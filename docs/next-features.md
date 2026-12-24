@@ -300,7 +300,7 @@ how the features before them were done.
 
 **16. Look at it all together**
 - [ ] 16.1 Everything on at once
-- [ ] 16.2 One last review
+- [x] 16.2 One last review
 
 **17. My own ideas**, chosen under [Your own ideas](#your-own-ideas)
 - [x] 17.1 A time zone: `timezone = "Europe/Paris"` for `clock`, `flip-clock`, `date` and `sun`

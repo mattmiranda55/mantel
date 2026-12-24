@@ -39,7 +39,9 @@ fn reaches(date: Date, time: Time, zone: &TimeZone) -> Option<Timestamp> {
     let skipped = matches!(at.offset(), AmbiguousOffset::Gap { .. });
     let at = at.compatible().ok()?;
     if skipped {
-        zone.preceding(at).next().map(|jump| jump.timestamp())
+        // The time can be the moment of the jump itself.
+        let jump = zone.preceding(at + 1.nanosecond()).next();
+        jump.map(|jump| jump.timestamp())
     } else {
         Some(at)
     }
@@ -322,6 +324,29 @@ mod tests {
             let error = Hours::new(from, to).unwrap_err();
             assert!(error.contains(says), "{error}");
         }
+    }
+
+    #[test]
+    fn a_time_can_be_the_one_that_the_clocks_skip() {
+        // New York has no 2:00 on March 14, 2027.
+        let look = |now| look("02:00", "08:00", now);
+        assert_eq!(
+            look("2027-03-14T01:59:59"),
+            (false, "03-14 03:00 EDT".into())
+        );
+        assert_eq!(
+            look("2027-03-14T03:00:00"),
+            (true, "03-14 08:00 EDT".into())
+        );
+        let late = Hours::new("23:00", "02:00").unwrap();
+        assert!(late.contains(&at("2027-03-14T01:59:59")));
+        assert!(!late.contains(&at("2027-03-14T03:00:00")));
+        // Santiago has no midnight on September 5, 2027.
+        let night = Hours::new("00:00", "06:00").unwrap();
+        let at = |time: &str| format!("{time}[America/Santiago]").parse().unwrap();
+        assert!(!night.contains(&at("2027-09-04T23:59:59")));
+        assert!(night.contains(&at("2027-09-05T01:00:00")));
+        assert!(!night.contains(&at("2027-09-05T06:00:00")));
     }
 
     #[test]

@@ -119,12 +119,17 @@ fn wanted_kind(wanted: &str) -> &str {
     }
 }
 
-/// What can be a name in a message.
+/// What can be a name in a message, where "when.from" is also "when".
 pub fn words(message: &str) -> impl Iterator<Item = &str> {
     let in_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.';
     message
         .split(move |c| !in_name(c))
         .filter(|word| !word.is_empty())
+        .flat_map(|word| {
+            let outer = word.split_once('.').map(|(outer, _)| outer);
+            [Some(word), outer.filter(|outer| !outer.is_empty())]
+        })
+        .flatten()
 }
 
 fn line_at(text: &str, at: usize) -> usize {
