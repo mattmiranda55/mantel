@@ -28,6 +28,7 @@ Layouts:
   desk            a smaller clock with weather and headlines, for a side monitor
   agenda          a long list of events beside the time and the weather
   photos          your own pictures on the whole screen, with the time and date
+  pages           the family layout by day, and photos in the evening
 
 Options:
   --config FILE   use this config, for check, config export and run

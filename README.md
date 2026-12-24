@@ -42,6 +42,7 @@ v0.1.0-beta.1 itself there is no `update` yet, so run the install command again 
 - `desk`: a smaller clock with weather and headlines, for a side monitor
 - `agenda`: a long list of events beside the time and the weather
 - `photos`: your own pictures from `~/Pictures` on the whole screen, with the time and date
+- `pages`: the `family` layout by day, and your pictures in the evening
 
 `mantel init` never overwrites a config, so rename yours first:
 
@@ -97,6 +98,38 @@ x = "3%"
 
 A label can have letters, digits, `-` and `_`. `mantel config export` shows labels, so leave out anything
 private.
+
+## Pages
+
+Several layouts can take turns:
+
+```toml
+[modules]
+enabled = ["clock"]       # on every page
+
+[pages]
+every = "1m"              # how long each page stays, "5s" or more
+
+[pages.home]
+enabled = ["weather", "calendar"]
+
+[pages.photos]
+enabled = ["images", "date"]
+from = "20:00"            # only between these times, on a 24-hour clock
+to = "23:30"
+```
+
+Pages take turns in the order of the file. One with `from` and `to` is left out for the rest of the day,
+and `to` can be on the next day, as in `from = "22:00"` and `to = "06:00"`. If only one page is left, it
+stays.
+
+A module can be on more than one page, in the same place on each. For another place or size, add a label:
+`clock.small` with a section `[clock.small]`. A module that is in `[modules]` is on every page already, so
+no page can list it. What is on another page keeps loading, so it is up to date when its page comes.
+
+`[screen]` is the same for all pages. `mantel init pages` writes an example.
+
+## Modules
 
 ### Clocks
 

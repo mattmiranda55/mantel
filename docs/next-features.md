@@ -236,7 +236,7 @@ how the features before them were done.
 - [x] 2.3 Show one page at a time
 - [x] 2.4 Turn pages by time
 - [x] 2.5 Get the next page ready before it shows
-- [ ] 2.6 README and an example layout
+- [x] 2.6 README and an example layout
 
 **3. Night**
 - [ ] 3.1 Read `[night]` from the config

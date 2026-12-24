@@ -1,10 +1,11 @@
 //! The example layouts that `mantel init <layout>` writes.
 
-const LAYOUTS: [(&str, &str); 4] = [
+const LAYOUTS: [(&str, &str); 5] = [
     ("family", include_str!("layouts/family.toml")),
     ("desk", include_str!("layouts/desk.toml")),
     ("agenda", include_str!("layouts/agenda.toml")),
     ("photos", include_str!("layouts/photos.toml")),
+    ("pages", include_str!("layouts/pages.toml")),
 ];
 
 pub fn find(name: &str) -> Result<&'static str, String> {
@@ -36,7 +37,7 @@ mod tests {
         assert!(
             find("office")
                 .unwrap_err()
-                .contains("family, desk, agenda, photos")
+                .contains("family, desk, agenda, photos, pages")
         );
     }
 }

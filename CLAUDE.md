@@ -6,7 +6,7 @@ the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
 far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`
-and `script`. Multiple pages are not built yet.
+and `script`.
 
 ## Why it exists
 
@@ -33,6 +33,13 @@ These are the owner's complaints about MagicMirror. Check designs against them.
     a module's section counts as a labelled section if it is enabled or has `x`, `y` or `size`. If not, it
     is a setting.
   - Let the user pick which parts of a module to show.
+- **Pages:** `[pages.<name>] enabled` lists what is only on that page, and `[modules] enabled` what is on
+  every page. `src/pages.rs` turns them by time, always two seconds past a round one.
+  - A module off the screen is not polled, so it can't wake the app. Its `Fetch` goes on. Every module is
+    polled once when it is built, because that starts the `Fetch`. `hide` is called when it goes.
+  - Never poll a flip clock that is off the screen, because it captures its digits from there.
+  - `images` returns true for `loads_ahead`, so it is drawn to nowhere and polled from five seconds before
+    its page comes.
 - **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
   There is no site yet, so the README links to the script on GitHub.
@@ -159,9 +166,8 @@ What it took to reach 60 fps:
 
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
-2. Multiple pages.
-3. More modules and layouts that other people would want.
-4. A faster first start.
+2. More modules and layouts that other people would want.
+3. A faster first start.
 
 ## Working on it
 

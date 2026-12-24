@@ -1,0 +1,102 @@
+# Two pages: the family's day until the evening, then your pictures with a small clock.
+# To make it yours, change the location, the calendar links, the teams and the folder.
+
+[pages]
+every = "1m"              # how long each page stays, when more than one has its hours
+
+[pages.day]
+enabled = ["weather", "calendar", "sports", "clock", "date", "news"]
+from = "06:00"            # on a 24-hour clock. Without from and to, a page always takes its turn
+to = "19:00"
+
+[pages.evening]
+enabled = ["images", "clock.small", "date.small"]
+from = "19:00"
+to = "06:00"
+
+[weather]
+x = "1.5%"
+y = "2.7%"
+size = "11.4%"
+anchor = "top-left"
+width = "31.33%"
+card = true
+title = "WEATHER"
+latitude = 38.8895        # your location
+longitude = -77.0353
+units = "imperial"        # or "metric"
+days = 3
+layout = "stacked"
+
+[calendar]
+x = "34.33%"
+y = "2.7%"
+size = "2.4%"
+anchor = "top-left"
+width = "31.33%"
+card = true
+title = "UPCOMING EVENTS"
+events = 6
+# Your calendars' ICS links, from iCloud, Google or Outlook. This one has the public holidays.
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa.official%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+]
+
+[sports]
+x = "67.17%"
+y = "2.7%"
+size = "7.3%"
+anchor = "top-left"
+width = "31.33%"
+card = true
+title = "GAMES"
+# Your teams: the league, then the code in the address of the team's page on espn.com.
+teams = ["nfl/kc", "nba/lal", "mlb/nyy"]
+
+[clock]
+x = "50%"
+y = "57%"
+size = "31%"
+hours = 12
+
+[date]
+x = "50%"
+y = "79.5%"
+size = "4%"
+format = "%A, %B %-d"
+
+[news]
+x = "50%"
+y = "97.3%"
+size = "2.8%"
+anchor = "bottom"
+width = "97%"
+card = true
+feeds = ["https://feeds.npr.org/1001/rss.xml"]
+lines = 1
+
+[images]
+x = "50%"
+y = "50%"
+size = "100%"
+layer = -1
+folder = "~/Pictures"     # JPEG, PNG and WebP pictures, also in the folders inside it
+every = "30s"
+shape = "16:9"            # your screen's
+
+[clock.small]
+x = "3%"
+y = "92%"
+size = "15%"
+anchor = "bottom-left"
+hours = 12
+shadow = true
+
+[date.small]
+x = "3.3%"
+y = "94.7%"
+size = "3.6%"
+anchor = "bottom-left"
+format = "%A, %B %-d"
+color = "#ffffff"
+shadow = true
