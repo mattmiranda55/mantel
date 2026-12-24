@@ -331,6 +331,8 @@ password = "long-enough"
 show = ["temperature", "memory"]
 ```
 
+**Updates.** `updates` shows a line while there is a newer version of mantel, and nothing at other times.
+
 **Scripts.** What a command prints. [Script recipes](docs/scripts.md) has commands to copy, for Pi-hole, prices, trains and
 more.
 

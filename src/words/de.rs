@@ -124,6 +124,7 @@ pub static DE: Words = Words {
 
     nothing_to_do: "Nichts zu tun",
     more: "und noch {}",
+    new_version: "mantel {} ist da. `mantel update` installiert es",
 
     temperature: "Temperatur",
     memory: "Arbeitsspeicher",

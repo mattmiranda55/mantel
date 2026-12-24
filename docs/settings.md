@@ -12,7 +12,8 @@ times like `"30s"`, `"5m"` or `"2h"`.
 **Modules:** [clock](#clock) · [flip-clock](#flip-clock) ·
 [analog-clock](#analog-clock) · [date](#date) · [weather](#weather) · [air](#air) ·
 [sun](#sun) · [news](#news) · [calendar](#calendar) · [sports](#sports) · [images](#images) · [countdown](#countdown) ·
-[todo](#todo) · [home-assistant](#home-assistant) · [text](#text) · [qr](#qr) · [system](#system) · [script](#script)
+[todo](#todo) · [home-assistant](#home-assistant) · [text](#text) · [qr](#qr) · [system](#system) ·
+[updates](#updates) · [script](#script)
 
 ## modules
 
@@ -616,6 +617,22 @@ show = ["temperature", "memory", "address"]
 
 `memory` is what is in use, and `disk` what is free. A dash means that there is nothing to read, such as no network. It looks once a
 minute.
+
+## updates
+
+A line that says when there is a newer version of mantel, and is not there at other times. It asks GitHub twice a day.
+
+```toml
+[updates]
+x = "50%"
+y = "99%"
+size = "1.6%"
+anchor = "bottom"
+```
+
+| Setting | Default | |
+|---|---|---|
+| `color` | `"#999999"` | |
 
 ## script
 

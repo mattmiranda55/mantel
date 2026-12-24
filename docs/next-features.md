@@ -309,6 +309,7 @@ how the features before them were done.
 - [x] 17.4 `hide` and `summary` for `news`
 - [x] 17.5 `when` for every module: hours and days of the week, which also gives texts for the time of day
 - [x] 17.6 `analog-clock`, a clock with hands
+- [x] 17.7 `updates`, a line that says when there is a new release
 
 ## The features
 

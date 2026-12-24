@@ -20,6 +20,7 @@ pub mod sun;
 pub mod system;
 pub mod text;
 pub mod todo;
+pub mod updates;
 pub mod weather;
 
 use crate::config::PLACE_KEYS;
@@ -54,6 +55,7 @@ pub const KINDS: &[Kind] = &[
     text::KIND,
     qr::KIND,
     system::KIND,
+    updates::KIND,
 ];
 
 pub struct Kind {

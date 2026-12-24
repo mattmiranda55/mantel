@@ -81,6 +81,7 @@ pub struct Words {
 
     pub nothing_to_do: &'static str,
     pub more: &'static str,
+    pub new_version: &'static str,
 
     pub temperature: &'static str,
     pub memory: &'static str,
@@ -255,6 +256,7 @@ mod tests {
                 words.weather_code,
                 words.is_today,
                 words.more,
+                words.new_version,
             ];
             let counts = counts.iter().flat_map(|Count(one, many)| [*one, *many]);
             for template in counts.chain(templates) {

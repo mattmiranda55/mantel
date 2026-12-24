@@ -334,6 +334,8 @@ def answer(host, path, query):
         return open_meteo(query)
     if host == "air-quality-api.open-meteo.com":
         return air_quality(query)
+    if host == "api.github.com":
+        return [{"tag_name": "v9.0.0", "prerelease": False}]
     if host == "api.weather.gov":
         return weather_gov(path, query)
     if host == "site.api.espn.com":
