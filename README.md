@@ -3,7 +3,8 @@
 A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is at an early stage: there is a flip clock, a date and pictures from a bucket, and no release to install yet.
+It is at an early stage: the modules are a flip clock, the date, weather, news
+headlines and pictures from a bucket. There is no release to install yet.
 
 ```sh
 cargo build --release
@@ -36,6 +37,41 @@ format = "%A, %B %-d"
 
 `font` sets a TTF or OTF file, under `[screen]` for everything or in one module's section. The path
 starts from the config's folder, or from `~/`.
+
+### Weather
+
+```toml
+[weather]
+x = "3%"
+y = "4%"
+size = "12%"
+anchor = "top-left"
+latitude = 38.8895
+longitude = -77.0353
+units = "imperial"        # or "metric"
+current = true            # the weather now
+days = 3                  # 0 to 6
+```
+
+Forecasts come from [weather.gov](https://www.weather.gov), which only covers the United States.
+
+### News
+
+```toml
+[news]
+x = "50%"
+y = "95%"
+size = "3.5%"             # the height of the letters
+anchor = "bottom"
+feeds = ["https://feeds.npr.org/1001/rss.xml"]
+every = "15s"
+width = "80%"
+lines = 2                 # longer headlines are cut short
+source = true             # which feed a headline is from
+```
+
+RSS and Atom feeds work. It goes through the 20 newest headlines and looks for new ones every 10
+minutes. `weather` and `news` also take a `color`.
 
 ### Pictures from an R2 or S3 bucket
 

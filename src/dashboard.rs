@@ -4,8 +4,8 @@ use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::modules::{Look, Module, Poll, Wake};
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use rune::{
-    App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker, el,
-    text,
+    Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
+    el, text,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -242,6 +242,15 @@ fn background(screen: &Screen) -> Color {
     rune::color::hex(&screen.background).expect("the config was checked")
 }
 
+fn align(anchor: Anchor) -> Align {
+    use Anchor::*;
+    match anchor {
+        TopLeft | Left | BottomLeft => Align::Start,
+        Top | Center | Bottom => Align::Center,
+        TopRight | Right | BottomRight => Align::End,
+    }
+}
+
 /// Puts a module's anchor at a point, by letting it spill out of an empty box there.
 fn place(module: El, x: f32, y: f32, anchor: Anchor) -> El {
     use Anchor::*;
@@ -272,6 +281,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .as_ref()
                 .or(s.screen.font.as_ref())
                 .map_or(Family::Sans, |name| s.fonts[name]),
+            align: align(at.anchor),
+            screen_w: w,
         });
         place(module, at.x.of(w), at.y.of(h), at.anchor).key(shown.entry.kind.name)
     });

@@ -325,7 +325,7 @@ mod tests {
     fn mistakes_are_named() {
         let on = "[modules]\nenabled = ['date']\n";
         assert!(error("").contains("[modules]"));
-        assert!(error("[modules]\nenabled = ['dat']").contains("flip-clock, date, images"));
+        assert!(error("[modules]\nenabled = ['dat']").contains("flip-clock, date, weather"));
         assert!(
             error("[modules]\nenabled = ['date', 'date']\n[date]\nx=1\ny=1\nsize=1")
                 .contains("twice")

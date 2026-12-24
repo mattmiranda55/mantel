@@ -1,6 +1,6 @@
 //! `[date]`: the date, or anything else a time format can say.
 
-use super::{Kind, Look, Module, Poll, Update, Wake, settings};
+use super::{Kind, Look, Module, Poll, Update, Wake, color, settings};
 use jiff::Zoned;
 use jiff::fmt::strtime;
 use rune::{Color, El, TextStyle, text};
@@ -40,9 +40,8 @@ struct Date {
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
-    let Settings { format, color } = settings(section)?;
-    let color =
-        rune::color::hex(&color).ok_or(format!("color {color:?} is not like \"#ffffff\""))?;
+    let s: Settings = settings(section)?;
+    let (format, color) = (s.format, color(&s.color)?);
     let show = |at: &Zoned| {
         strtime::format(&format, at).map_err(|e| format!("format {format:?} does not work: {e}"))
     };

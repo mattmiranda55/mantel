@@ -2,15 +2,13 @@
 
 mod bucket;
 
-use super::{Kind, Look, Module, Poll, Update, Wake, settings};
+use super::fetch::Fetch;
+use super::{Kind, Look, Module, Poll, Update, Wake, every_ms, next_change, problem, settings};
 use bucket::Bucket;
-use jiff::SignedDuration;
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Waker, el, text};
+use rune::{El, Image, ImageCache, SurfaceFit, el};
 use serde::Deserialize;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 use toml::Table;
 
@@ -21,10 +19,6 @@ pub const KIND: Kind = Kind {
 };
 
 const LOOK_AGAIN: Duration = Duration::from_secs(3600);
-const RETRY: Duration = Duration::from_secs(60);
-
-/// Pictures change this long after a round time, so that they stay clear of the clock's flip.
-const OFFSET_MS: i64 = 2_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,12 +63,6 @@ enum Fit {
     Whole,
 }
 
-/// What the thread that copies pictures reports.
-enum News {
-    Files(Vec<PathBuf>),
-    Problem(String),
-}
-
 /// Width, height and display scale.
 type Size = [f32; 3];
 
@@ -85,15 +73,12 @@ struct Picture {
 }
 
 struct Images {
-    bucket: Arc<Bucket>,
+    bucket: Option<Bucket>,
     every_ms: i64,
     shape: f32,
     fit: SurfaceFit,
-    /// The thread stops when this is dropped.
-    copying: Option<(Receiver<News>, Sender<()>)>,
+    copies: Option<Fetch<Vec<PathBuf>>>,
     cache: Option<ImageCache>,
-    files: Vec<PathBuf>,
-    problem: Option<String>,
     /// What the view last asked for.
     wanted: Cell<Option<Size>>,
     shown: Option<Picture>,
@@ -103,22 +88,10 @@ struct Images {
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let s: Settings = settings(section)?;
-    let every: SignedDuration = s.every.parse().map_err(|_| {
-        format!(
-            "every is {:?}, but has to look like \"30s\" or \"10m\"",
-            s.every
-        )
-    })?;
-    if every < SignedDuration::from_secs(1) {
-        return Err(format!(
-            "every is {:?}, but can't be under a second",
-            s.every
-        ));
-    }
     let bucket = Bucket::new(&s.link, &s.region, &s.folder, &s.key_id, &s.secret_key)?;
     Ok(Box::new(Images {
-        bucket: Arc::new(bucket),
-        every_ms: every.as_millis() as i64,
+        bucket: Some(bucket),
+        every_ms: every_ms(&s.every)?,
         shape: ratio(&s.shape).ok_or(format!(
             "shape is {:?}, but has to look like \"16:9\"",
             s.shape
@@ -127,10 +100,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
             Fit::Crop => SurfaceFit::Fill,
             Fit::Whole => SurfaceFit::Fit,
         },
-        copying: None,
+        copies: None,
         cache: None,
-        files: Vec::new(),
-        problem: None,
         wanted: Cell::new(None),
         shown: None,
         next: None,
@@ -144,35 +115,22 @@ fn ratio(shape: &str) -> Option<f32> {
     (ratio.is_finite() && ratio > 0.0).then_some(ratio)
 }
 
-/// Keeps the copies up to date until `stop` closes, and shows the ones from last time first.
-fn copy(bucket: &Bucket, news: &Sender<News>, stop: &Receiver<()>, waker: &Waker) {
-    let tell = |what: Result<Vec<PathBuf>, String>| {
-        let what = what.map_or_else(News::Problem, News::Files);
-        if news.send(what).is_ok() {
-            waker();
-        }
-    };
-    let folder = match std::env::var("HOME") {
-        Ok(home) => bucket.copies(&Path::new(&home).join(".cache/mantel/images")),
-        Err(e) => return tell(Err(format!("HOME: {e}"))),
-    };
-    let before = bucket::copied(&folder);
-    let first_time = before.as_ref().is_ok_and(Vec::is_empty);
-    if !first_time {
-        tell(before);
+/// Brings the copies up to date. The first time, it shows the ones there are before that, or each
+/// one as it arrives.
+fn copy(bucket: &Bucket, first: bool, show: &dyn Fn(Vec<PathBuf>)) -> Result<Vec<PathBuf>, String> {
+    let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
+    let folder = bucket.copies(&Path::new(&home).join(".cache/mantel/images"));
+    let before = bucket::copied(&folder)?;
+    let none = before.is_empty();
+    if first && !none {
+        show(before);
     }
-    loop {
-        let done = bucket.copy_to(&folder, || {
-            if first_time {
-                tell(bucket::copied(&folder));
-            }
-        });
-        let wait = if done.is_ok() { LOOK_AGAIN } else { RETRY };
-        tell(done.and_then(|()| bucket::copied(&folder)));
-        if stop.recv_timeout(wait) != Err(RecvTimeoutError::Timeout) {
-            return;
+    bucket.copy_to(&folder, || {
+        if none && let Ok(copied) = bucket::copied(&folder) {
+            show(copied);
         }
-    }
+    })?;
+    bucket::copied(&folder)
 }
 
 impl Images {
@@ -184,32 +142,14 @@ impl Images {
         Picture { path, size, image }
     }
 
-    fn hear(&mut self) -> bool {
-        let (news, _) = self.copying.as_ref().expect("the first poll starts it");
-        let mut changed = false;
-        for news in news.try_iter() {
-            changed = true;
-            match news {
-                News::Files(files) => {
-                    self.files = files;
-                    self.problem = None;
-                }
-                News::Problem(problem) => {
-                    eprintln!("mantel: [images] {problem}");
-                    self.problem = Some(problem);
-                }
-            }
-        }
-        changed
-    }
-
     /// The picture after the one on screen, or none if that is the only one.
     fn following(&self) -> Option<&PathBuf> {
         let shown = self.shown.as_ref().map(|shown| &shown.path);
-        self.files
+        let files = self.copies.as_ref()?.value.as_ref()?;
+        files
             .iter()
             .find(|path| Some(*path) > shown)
-            .or(self.files.first())
+            .or(files.first())
             .filter(|path| Some(*path) != shown)
     }
 
@@ -236,7 +176,13 @@ impl Images {
         if let Some(e) = next.image.error() {
             eprintln!("mantel: [images] cannot show {}: {e}", next.path.display());
             let bad = next.path.clone();
-            self.files.retain(|path| *path != bad);
+            let copies = self
+                .copies
+                .as_mut()
+                .and_then(|copies| copies.value.as_mut());
+            copies
+                .expect("it came from there")
+                .retain(|path| *path != bad);
             self.next = None;
             return false;
         }
@@ -251,22 +197,19 @@ impl Images {
     }
 }
 
-fn next_change(now_ms: i64, every_ms: i64) -> i64 {
-    ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS
-}
-
 impl Module for Images {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        if self.copying.is_none() {
-            self.cache = Some(ImageCache::new(cx.waker.clone()));
-            let (send_news, news) = channel();
-            let (stop, stopped) = channel();
-            let (bucket, waker) = (self.bucket.clone(), cx.waker.clone());
-            std::thread::spawn(move || copy(&bucket, &send_news, &stopped, &waker));
-            self.copying = Some((news, stop));
-        }
+        self.cache
+            .get_or_insert_with(|| ImageCache::new(cx.waker.clone()));
+        let copies = self.copies.get_or_insert_with(|| {
+            let bucket = self.bucket.take().expect("this only starts once");
+            let mut first = true;
+            Fetch::start(KIND.name, cx.waker, LOOK_AGAIN, move |show| {
+                copy(&bucket, std::mem::take(&mut first), show)
+            })
+        });
+        let heard = copies.listen();
         let now_ms = cx.now.timestamp().as_millisecond();
-        let heard = self.hear();
         let stepped = self.step(now_ms);
         Update {
             changed: heard || stepped,
@@ -283,15 +226,10 @@ impl Module for Images {
         let (w, h) = (look.size * self.shape, look.size);
         self.wanted.set(Some([w, h, look.scale]));
         let place = el().size(w, h);
-        match (&self.shown, &self.problem) {
+        let why = self.copies.as_ref().and_then(|c| c.problem.as_ref());
+        match (&self.shown, why) {
             (Some(shown), _) => place.pixels_fit(shown.image.pixels(), self.fit),
-            (None, Some(problem)) => place.center().child(
-                text(format!("[images] {problem}"))
-                    .wrap()
-                    .max_w(w)
-                    .font(TextStyle::new((h * 0.05).max(13.0), 500.0))
-                    .color(Color::WHITE.alpha(0.6)),
-            ),
+            (None, Some(why)) => place.center().child(problem(KIND.name, why, look)),
             (None, None) => place,
         }
     }
@@ -327,14 +265,5 @@ mod tests {
                 .unwrap()
                 .contains("key_id")
         );
-    }
-
-    #[test]
-    fn pictures_never_change_as_a_minute_turns() {
-        for every_ms in [10_000, 30_000, 60_000, 3_600_000] {
-            let at = next_change(1_766_534_400_000, every_ms);
-            assert_eq!(at, 1_766_534_400_000 + OFFSET_MS);
-            assert_eq!(next_change(at, every_ms), at + every_ms);
-        }
     }
 }

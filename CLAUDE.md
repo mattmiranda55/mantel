@@ -5,7 +5,7 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `flip-clock`, `date` and `images`. `update`, multiple pages and `install.sh` are not built yet.
+far are `flip-clock`, `date`, `weather`, `news` and `images`. `update`, multiple pages and `install.sh` are not built yet.
 
 ## Why it exists
 
@@ -28,7 +28,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **Everything on screen is a module.** Each has a folder in `src/modules/` and its own section in the
   config. `[modules] enabled` lists the ones that are on, and a section can stay while its module is
   off.
-  - To come: weather, RSS, ICS calendars, sports, and one that shows the output of any script.
+  - To come: ICS calendars, sports, and one that shows the output of any script.
   - Let the user pick which parts of a module to show.
 - **Install:** `curl -fsSL https://<site>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
@@ -60,18 +60,23 @@ The dashboard takes `x`, `y`, `size`, `anchor`, `layer` and `font` out of the se
 its own settings. `poll` returns when it next has to run. A module keeps running through a reload
 unless its own settings change.
 
-`images` is the example for a module that uses the network. `bucket.rs` does the fetching on its own
-thread and knows nothing about Rune. The thread sends news over a channel, calls the `Waker`, and stops
-when the module is dropped. Pictures are copied to `~/.cache/mantel/images`, so they show offline.
+A module that uses the network calls `Fetch::start` in its first `poll` (`src/modules/fetch.rs`). It
+runs on its own thread, wakes the app when something arrives, retries a failure after a minute and
+stops when the module is dropped. Keep the fetching in its own file that knows nothing about Rune, as
+`weather/forecast.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` copies pictures to
+`~/.cache/mantel/images`, so they show offline.
 
 - A public R2 link can't list a folder, so `images` needs the S3 API link and a read-only key.
-- Don't change anything big as a minute turns, because it would slow the flip. `images` waits two
-  seconds past it.
+- Don't change anything big as a minute turns, because it would slow the flip. Use
+  `next_change` or `OFFSET_MS`, which wait two seconds past it.
 
 The owner's setup to reproduce first: flip clock (HH:MM, 12-hour, no seconds) with the date, current
 weather and a 3-day forecast (weather.gov, imperial), an RSS headline ticker, scores for chosen
 teams, and upcoming events from ICS calendars. Ask the owner for the actual values.
 
+- weather.gov needs no key and only covers the United States. Its forecast starts tomorrow once the
+  day is over, and `weather` shows it that way.
+- Feed links can hold a login or a key, so `news` only logs their host.
 - ESPN's `site.api.espn.com` is undocumented, so isolate it from the rest.
 - ICS needs repeating events, time zones and all-day events.
 - Download and cache team logos. They are trademarked, so don't commit them.
@@ -121,7 +126,7 @@ What it took to reach 60 fps:
 
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
-2. Modules: weather, RSS, calendar, then sports.
+2. Modules: calendar, then sports.
 3. Multiple pages.
 4. Release: GitHub Actions builds, `install.sh`, `update`, docs, example layouts.
 

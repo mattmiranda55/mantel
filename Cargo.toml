@@ -8,10 +8,12 @@ repository = "https://github.com/mattmiranda55/mantel"
 publish = false
 
 [dependencies]
+feed-rs = "3.1"
 jiff = "0.2"
 # Rune is pre-release and has no stable versions, so it is pinned to one `dev` commit.
 rune = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
 rusty-s3 = "0.12"
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 toml = { version = "1.2.3", features = ["preserve_order"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }

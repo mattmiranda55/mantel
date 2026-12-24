@@ -1,5 +1,6 @@
 //! Copies a folder of pictures from an R2 or other S3 bucket to this machine.
 
+use crate::modules::fetch;
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
 use std::collections::HashSet;
@@ -51,11 +52,7 @@ impl Bucket {
             } else {
                 format!("{folder}/")
             },
-            agent: Agent::config_builder()
-                .timeout_connect(Some(Duration::from_secs(10)))
-                .timeout_global(Some(Duration::from_secs(300)))
-                .build()
-                .into(),
+            agent: fetch::agent(),
         })
     }
 
