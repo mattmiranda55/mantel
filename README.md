@@ -502,6 +502,28 @@ every = "24h"             # changes at midnight. "1h" if you leave it out
 
 `mantel config export` hides the texts.
 
+### QR codes
+
+```toml
+[qr]
+x = "97%"
+y = "95%"
+size = "20%"              # the height of the white field, or a little less to keep it sharp
+anchor = "bottom-right"
+wifi = "Guests"           # lets phones join this network
+password = "..."          # leave it out for an open network
+
+[qr.menu]
+x = "3%"
+y = "95%"
+size = "20%"
+anchor = "bottom-left"
+text = "https://example.com"
+```
+
+A `title` with `card = true` says what the code is for. Everybody who sees the screen can join, so a guest network
+is the better one to show. `mantel config export` hides all of it.
+
 ## Changes and mistakes
 
 Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and

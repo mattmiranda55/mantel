@@ -12,6 +12,7 @@ pub mod flip_clock;
 pub mod home_assistant;
 pub mod images;
 pub mod news;
+pub mod qr;
 pub mod script;
 pub mod sports;
 pub mod sun;
@@ -44,6 +45,7 @@ pub const KINDS: &[Kind] = &[
     air::KIND,
     sun::KIND,
     text::KIND,
+    qr::KIND,
 ];
 
 pub struct Kind {

@@ -6,7 +6,7 @@ the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
 far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
-`countdown`, `todo`, `home-assistant`, `air`, `sun`, `text` and `script`.
+`countdown`, `todo`, `home-assistant`, `air`, `sun`, `text`, `qr` and `script`.
 
 ## Why it exists
 
