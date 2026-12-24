@@ -1,0 +1,379 @@
+# Every module of mantel with every setting it has, to copy from.
+#
+# Copy the section you want into ~/.config/mantel.toml, add its name to `enabled` there, and leave out the
+# settings you don't need. docs/settings.md says what each one does and its default.
+#
+# This file also works as it is, on four pages:
+#   mantel run --windowed --config sample.toml
+
+[modules]
+enabled = ["updates"]     # on every page
+
+[pages]
+every = "20s"             # how long each page stays
+
+[pages.time]
+enabled = ["flip-clock", "analog-clock", "date", "date.tokyo", "clock.paris", "sun", "countdown"]
+
+[pages.weather]
+enabled = ["weather", "weather.alert", "air"]
+weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+from = "00:00"            # `from` and `to` show a page only between these times
+to = "23:59"
+
+[pages.news]
+enabled = ["calendar", "calendar.month", "sports", "news"]
+
+# home-assistant and images.bucket are in no list, because they need a link and a key of your own.
+[pages.home]
+enabled = ["images", "todo", "text", "text.chores", "qr", "qr.menu", "system", "script.uptime"]
+
+[screen]
+background = "#000000"
+card = "#141618"          # the color of the boxes that `card = true` draws
+card_border = "#24272b"
+language = "en"           # or "de", "es", "fr", "it", "nl", "pt"
+stats = false             # true shows frames per second, CPU, memory and temperature
+# font = "~/fonts/Some-Font.ttf"
+
+[night]
+from = "23:00"            # or "sunset"
+to = "sunrise"            # or a time
+screen = "dim"            # or "off", which turns the monitor off
+brightness = 30           # percent, only with "dim"
+latitude = 38.8895        # only for "sunset" and "sunrise"
+longitude = -77.0353
+
+# ---------------------------------------------------------------------------------------------------------
+# Clocks and the date
+# ---------------------------------------------------------------------------------------------------------
+
+# This one also has all the settings that every module can have.
+[clock.paris]
+x = "50%"                 # where it goes, in pixels or as part of the screen
+y = "76%"
+size = "8%"               # its height
+anchor = "center"         # the point of it that sits at x and y
+layer = 0                 # a higher layer is drawn over a lower one
+card = true               # a box behind it
+title = "PARIS"           # a heading over it
+# width = "20%"
+# font = "~/fonts/Some-Font.ttf"
+when = { from = "00:00", to = "23:59", weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] }
+hours = 24                # or 12
+seconds = true
+timezone = "Europe/Paris" # leave it out for the time zone of your Pi
+color = "#ffffff"
+shadow = false            # true keeps it readable over pictures
+
+[flip-clock]
+x = "50%"
+y = "28%"
+size = "32%"
+hours = 12
+seconds = false
+timezone = "America/New_York"
+
+[analog-clock]
+x = "16%"
+y = "76%"
+size = "34%"
+numbers = true
+face = "#1c1c1e"          # leave it out for no dial
+timezone = "America/New_York"
+color = "#ffffff"
+
+[date]
+x = "50%"
+y = "52%"
+size = "5%"
+format = "%A, %B %-d"     # leave it out for the usual date of your language
+timezone = "America/New_York"
+color = "#999999"
+shadow = false
+
+# A `format` can show a time too.
+[date.tokyo]
+x = "50%"
+y = "91%"
+size = "3%"
+format = "Tokyo  %a %-I:%M %p"
+timezone = "Asia/Tokyo"
+
+[sun]
+x = "97%"
+y = "67%"
+size = "3%"
+anchor = "right"
+latitude = 38.8895        # your location
+longitude = -77.0353
+timezone = "America/New_York"
+hours = 12
+sun = true                # sunrise and sunset
+moon = true               # the moon and its phase
+color = "#ffffff"
+
+[countdown]
+x = "97%"
+y = "84%"
+size = "3%"
+anchor = "right"
+to = "2027-07-04"         # or with a time: "2027-07-04 18:00"
+name = "Independence Day"
+yearly = true             # start over each year
+color = "#ffffff"
+
+# ---------------------------------------------------------------------------------------------------------
+# Weather
+# ---------------------------------------------------------------------------------------------------------
+
+[weather]
+x = "4%"
+y = "20%"
+size = "13%"
+anchor = "top-left"
+width = "50%"
+card = true
+title = "WEATHER"
+latitude = 38.8895        # your location
+longitude = -77.0353
+source = "open-meteo"     # or "weather.gov", only for the United States
+units = "imperial"        # or "metric"
+layout = "stacked"        # a line for each day, or "row"
+current = true            # the weather now, with the five below
+words = true
+feels_like = true
+wind = true
+humidity = true
+uv = true                 # only with open-meteo
+hours = 6                 # how many of the next hours, up to 12
+clock = 12                # or 24, for those hours
+days = 4                  # up to 6
+today = true              # false starts with tomorrow
+lows = true
+rain = true               # the chance of rain or snow
+icons = true
+warnings = false          # only with weather.gov
+color = "#ffffff"
+
+# A line that is only there while there is a warning.
+[weather.alert]
+x = "50%"
+y = "3%"
+size = "13%"
+anchor = "top"
+latitude = 38.8895
+longitude = -77.0353
+source = "weather.gov"
+current = false
+days = 0
+warnings = true
+
+[air]
+x = "78%"
+y = "40%"
+size = "14%"
+latitude = 38.8895        # your location
+longitude = -77.0353
+scale = "us"              # or "eu"
+words = true
+color = "#ffffff"
+
+# ---------------------------------------------------------------------------------------------------------
+# Calendars, sports and news
+# ---------------------------------------------------------------------------------------------------------
+
+[calendar]
+x = "3%"
+y = "5%"
+size = "2.4%"
+anchor = "top-left"
+width = "30%"
+card = true
+title = "UPCOMING EVENTS"
+# The ICS links that iCloud, Google or Outlook gives you. This one has the public holidays.
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa.official%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+  # { file = "~/family.ics", color = "#5cb0ff" },
+]
+layout = "days"           # a heading for each day, or "list", or "month"
+events = 6                # the most to show
+days = 365                # how far ahead to look
+hours = 12
+hide = ["busy"]           # leaves out events with one of these in their title
+dots = true               # the colors of the calendars
+times = true
+color = "#ffffff"
+
+[calendar.month]
+x = "50%"
+y = "5%"
+size = "2.4%"
+anchor = "top"
+width = "27%"
+card = true
+calendars = [
+  { link = "https://calendar.google.com/calendar/ical/en.usa.official%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
+]
+layout = "month"
+week_starts = "sunday"    # or "monday"
+heading = true            # the month's name
+
+[sports]
+x = "97%"
+y = "5%"
+size = "8%"
+anchor = "top-right"
+width = "28%"
+card = true
+title = "GAMES"
+teams = ["nba/ny", "nfl/nyg", "ncaab/151"]
+keep = "18h"              # how long a score stays, from the start of the game
+ahead = "168h"            # leaves out games that are further away
+logos = true
+names = true
+league = true
+hours = 12
+color = "#ffffff"
+
+[news]
+x = "50%"
+y = "95%"
+size = "3.5%"
+anchor = "bottom"
+width = "80%"
+card = true
+feeds = ["https://feeds.npr.org/1001/rss.xml"]
+every = "15s"             # how long each headline stays
+lines = 2                 # the most lines of a headline
+summary = 2               # the most lines of the text about it
+hide = ["election"]       # leaves out headlines with one of these
+source = true
+age = true
+color = "#ffffff"
+
+# ---------------------------------------------------------------------------------------------------------
+# Pictures, lists and texts
+# ---------------------------------------------------------------------------------------------------------
+
+[images]
+x = "50%"
+y = "50%"
+size = "100%"
+layer = -1                # behind everything else
+folder = "~/Pictures"
+every = "30s"             # how long each picture stays
+shape = "16:9"            # width to height
+fit = "crop"              # or "whole", which shows all of each picture
+
+# An R2 or other S3 bucket in place of a folder.
+[images.bucket]
+x = "50%"
+y = "50%"
+size = "100%"
+layer = -1
+link = "https://1234abcd.r2.cloudflarestorage.com/photos"
+folder = "vacation"       # leave it out for the whole bucket
+key_id = "..."            # a key that can only read this bucket
+secret_key = "..."
+region = "auto"           # for buckets outside R2
+
+[todo]
+x = "4%"
+y = "8%"
+size = "3%"
+anchor = "top-left"
+width = "28%"
+card = true
+title = "TO DO"
+file = "~/todo.md"        # with lines like "- [ ] Milk", or a todo.txt file
+items = 8                 # the most to show
+done = true               # also shows what is ticked off
+color = "#ffffff"
+
+[text]
+x = "50%"
+y = "30%"
+size = "5%"
+text = """
+Good morning
+Have a nice day"""
+color = "#ffffff"
+weight = 600              # how bold it is, from 100 to 900
+shadow = true
+
+[text.chores]
+x = "50%"
+y = "50%"
+size = "3.5%"
+card = true
+texts = ["Water the plants", "Take out the recycling"]
+every = "24h"             # "24h" changes at midnight
+
+[qr]
+x = "96%"
+y = "8%"
+size = "24%"
+anchor = "top-right"
+wifi = "Guests"
+password = "long-enough"
+
+[qr.menu]
+x = "96%"
+y = "40%"
+size = "24%"
+anchor = "top-right"
+text = "https://example.com"
+
+# ---------------------------------------------------------------------------------------------------------
+# The house and the Pi
+# ---------------------------------------------------------------------------------------------------------
+
+[home-assistant]
+x = "4%"
+y = "38%"
+size = "2.6%"
+anchor = "top-left"
+width = "28%"
+card = true
+title = "HOME"
+link = "http://homeassistant.local:8123"
+token = "..."             # a long-lived access token
+entities = [
+  { id = "sensor.living_room_temperature", name = "Living room" },
+  { id = "light.kitchen" },
+]
+every = "30s"
+color = "#ffffff"
+
+[system]
+x = "4%"
+y = "94%"
+size = "2.6%"
+anchor = "bottom-left"
+width = "28%"
+card = true
+title = "THIS PI"
+show = ["temperature", "memory", "disk", "uptime", "address"]
+units = "imperial"        # or "metric"
+color = "#ffffff"
+
+[script.uptime]
+x = "96%"
+y = "94%"
+size = "2.6%"
+anchor = "bottom-right"
+card = true
+command = "uptime -p"
+every = "1m"              # how long to wait before running it again
+timeout = "10s"           # it is stopped if it takes longer
+lines = 1                 # the most lines to show
+color = "#ffffff"
+
+# A line that is only there while there is a newer version of mantel.
+[updates]
+x = "50%"
+y = "99%"
+size = "1.8%"
+anchor = "bottom"
+color = "#999999"

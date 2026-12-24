@@ -1,7 +1,7 @@
 # Settings
 
 Everything that `~/.config/mantel.toml` can hold. The [README](../README.md) explains how it fits together, and
-`mantel check` looks for mistakes.
+`mantel check` looks for mistakes. [sample.toml](sample.toml) has every module with every setting, to copy from.
 
 A setting without a default has to be there, unless it says that it can be left out. Colors look like `"#ffffff"`, and
 times like `"30s"`, `"5m"` or `"2h"`.
@@ -15,6 +15,13 @@ times like `"30s"`, `"5m"` or `"2h"`.
 [todo](#todo) · [home-assistant](#home-assistant) · [text](#text) · [qr](#qr) · [system](#system) ·
 [updates](#updates) · [script](#script)
 
+This is the sample, page by page, with made-up data:
+
+| | |
+|---|---|
+| ![Clocks, the date, the sun and a countdown](images/sample-time.png) | ![The weather with a warning, and the air quality](images/sample-weather.png) |
+| ![Events as a list and as a month, games and a headline](images/sample-news.png) | ![A picture behind lists, texts, QR codes and the Pi's memory](images/sample-home.png) |
+
 ## modules
 
 ```toml
@@ -27,7 +34,8 @@ enabled = ["clock", "date"]
 | `enabled` | | The modules on every page. A section can stay in the file while its module is off. |
 
 To use a module more than once, add a label: `"date.paris"` goes with a section `[date.paris]`. A label can have letters,
-digits, `-` and `_`.
+digits, `-` and `_`. It can't be the name of a setting that the section without a label uses: with `warnings` in
+`[weather]`, there can't be a `[weather.warnings]`.
 
 ## screen
 
@@ -239,10 +247,10 @@ It looks for warnings every 5 minutes and shows the two most severe. For a line 
 a section of its own:
 
 ```toml
-[weather.warnings]
+[weather.alert]
 x = "50%"
 y = "2%"
-size = "6%"
+size = "12%"
 latitude = 38.8895
 longitude = -77.0353
 current = false

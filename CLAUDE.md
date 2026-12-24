@@ -72,7 +72,7 @@ hours = 12
 `src/starter.toml` is what `init` writes, and explains the settings that every module shares.
 `init <layout>` writes one from `src/layouts/` instead. To add one, put the file there, list it in
 `src/layouts.rs` and in `HELP` in `src/cli.rs`, and look at it at 1920x1080 and 1280x720. Use only public
-examples in it. `scripts/screenshots.sh` makes the README's pictures of them, with made-up data.
+examples in it. `scripts/screenshots.sh` makes the pictures of them and of the sample, with made-up data.
 
 ### Adding a module
 
@@ -81,7 +81,8 @@ examples in it. `scripts/screenshots.sh` makes the README's pictures of them, wi
 2. List its `KIND` in `KINDS` in `src/modules/mod.rs`.
 3. Put settings such as keys and locations in `KIND.private`, so that `config export` hides them. Links
    are always hidden.
-4. Describe it in `docs/settings.md`, which a test compares with its `Settings`, and briefly in the README.
+4. Describe it in `docs/settings.md` and briefly in the README, and show all its settings in `docs/sample.toml`.
+   Tests compare both files in `docs` with its `Settings`.
 
 The dashboard takes the settings in `Place` (`src/config.rs`) out of the section, so a module only sees
 its own. It also draws the `card` and `title` around a module. `poll` returns when it next has to run. A module keeps running through a reload

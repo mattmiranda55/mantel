@@ -14,6 +14,10 @@ enabled = ["clock", "date"]
 #   card     true draws a box behind it
 #   title    a heading over it
 #   layer    a higher layer is drawn over a lower one: 0 unless you set it
+#   when     only shows it at these times: { from = "06:00", to = "11:00", weekdays = ["monday"] }
+#
+# Every module and setting, with examples:
+# https://github.com/mattmiranda55/mantel/blob/master/docs/settings.md
 
 # For a split-flap clock, write flip-clock instead of clock, here and in the list above.
 [clock]

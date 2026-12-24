@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the pictures of the example layouts in docs/images, with made-up data.
+# Makes the pictures in docs/images of the example layouts and of docs/sample.toml, with made-up data.
 # It needs python3 and faketime, and no screen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -62,11 +62,11 @@ web=$!
 
 cp src/layouts/todo.md "$folder"
 
-# Draws a layout at a time of day, 1280x720 unless it gets a size.
+# Draws a config at a time of day, 1280x720 unless it gets a size.
 draw() {
     local config=$folder/$1.toml
     # Real logos are trademarked, and made-up ones say nothing.
-    sed 's/^teams = .*/&\nlogos = false/' "src/layouts/$1.toml" >"$config"
+    sed -i '/^logos = /d; s/^teams = .*/&\nlogos = false/' "$config"
     HOME=$folder DISPLAY=none MANTEL_WEB=http://127.0.0.1:$port \
         faketime -f "@2027-01-15 $2" target/debug/mantel run --windowed --config "$config" \
         --realtime --fps 1 --frames 8 --size "${3:-1280x720}" --scale 1 --out "$folder/$1" >"$folder/$1.log" 2>&1 ||
@@ -74,9 +74,18 @@ draw() {
     # The last one, once everything has loaded.
     cp "$(printf '%s\n' "$folder/$1"/*.png | tail -n 1)" "docs/images/$1.png"
 }
+cp src/layouts/*.toml "$folder"
+# One page of the sample each, with Home Assistant, and without what is only true of this machine.
+for page in time weather news home; do
+    awk -v RS= -v ORS='\n\n' -v page="[pages.$page]" '/\[night]/ || /\[pages\./ && !index($0, page) { next } 1' \
+        docs/sample.toml |
+        sed 's/"todo", /&"home-assistant", /; s/^show = .*/show = ["memory", "disk", "uptime"]/' \
+            >"$folder/sample-$page.toml"
+done
 pids=()
 for layout in family desk agenda kitchen; do draw $layout 10:08:20 & pids+=($!); done
 draw hallway 10:08:20 720x1280 & pids+=($!)
+for page in time weather news home; do draw sample-$page 10:08:20 & pids+=($!); done
 for layout in photos pages; do draw $layout 20:08:20 & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done
 du -k docs/images/*.png

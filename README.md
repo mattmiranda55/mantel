@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi and other Linux machines
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are three clocks, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text the
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text, the
 Pi's own temperature and memory, and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
@@ -29,8 +29,15 @@ mantel start
 
 On a Pi, the screen stays black for about four minutes the first time, while it prepares its graphics.
 
-`mantel start` runs it as a systemd user service, now and at every login. `mantel help` lists the other
-commands.
+`mantel start` runs it as a systemd user service, now and at every login. If something is wrong, look here:
+
+```sh
+mantel status             # whether it is running
+mantel logs               # its messages, such as why the weather can't load
+mantel check              # mistakes in the config
+```
+
+`mantel help` lists the other commands. `mantel uninstall` removes the service and the program, and keeps your config.
 
 `mantel update` installs the newest release and restarts the dashboard if it is running. Your config stays as
 it is. Until there is a stable release, that is the newest beta. After it, betas are only for those who ask:
@@ -194,8 +201,10 @@ long as the message shows.
 
 ## Modules
 
-Each needs `x`, `y` and `size`, which these examples leave out. [All settings](docs/settings.md) has the rest, with what
-each one does and its default.
+Each needs `x`, `y` and `size`, which these examples leave out.
+
+- [All settings](docs/settings.md) says what each one does and its default, with an example for every module.
+- [sample.toml](docs/sample.toml) is one config with every module and every setting, to copy from.
 
 **Clocks and the date.** `flip-clock` has split flaps that turn as the time changes, and `analog-clock` has hands.
 

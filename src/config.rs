@@ -1115,6 +1115,72 @@ mod tests {
         assert!(shown.contains("sunset") && !shown.contains("12.5") && !shown.contains("33.5"));
     }
 
+    /// The settings that the message about a wrong one lists.
+    fn known(text: &str) -> Vec<String> {
+        let error = error(text);
+        let (_, names) = error.split_once("settings are: ").expect(&error);
+        let names = names.lines().next().unwrap().split(", ");
+        names.map(str::to_owned).collect()
+    }
+
+    /// Every setting of a module, with those of the entries in it.
+    fn known_of(kind: &str) -> Vec<String> {
+        let on = format!("[modules]\nenabled = ['{kind}']\n[{kind}]\n{PLACE}");
+        let mut names = known(&format!("{on}'?' = 1"));
+        names.retain(|name| !PLACE_KEYS.contains(&name.as_str()));
+        for list in ["calendars", "entities"] {
+            if names.iter().any(|name| name == list) {
+                names.extend(known(&format!("{on}{list} = [{{ '?' = 1 }}]")));
+            }
+        }
+        names
+    }
+
+    #[test]
+    fn the_sample_has_every_setting() {
+        let sample = include_str!("../docs/sample.toml");
+        // A setting can also be in a comment, such as a font that has to exist.
+        let sections = |name: &str| -> String {
+            let (plain, labelled) = (format!("{name}]"), format!("{name}."));
+            let sections = sample.split("\n[").skip(1);
+            sections
+                .filter(|text| text.starts_with(&plain) || text.starts_with(&labelled))
+                .collect()
+        };
+        let mut wanted: Vec<_> = KINDS
+            .iter()
+            .map(|kind| (kind.name, known_of(kind.name)))
+            .collect();
+        for name in ["screen", "night"] {
+            let names = known(&format!("[modules]\nenabled = []\n[{name}]\n'?' = 1"));
+            wanted.push((name, names));
+        }
+        wanted.push(("pages", known("[pages.a]\n'?' = 1")));
+        wanted.push(("clock.paris", PLACE_KEYS.map(str::to_owned).to_vec()));
+        for (name, settings) in wanted {
+            let text = sections(name);
+            for setting in settings {
+                let found = [" ", "\n"]
+                    .iter()
+                    .any(|before| text.contains(&format!("{before}{setting} = ")));
+                assert!(found, "[{name}] has no {setting}");
+            }
+        }
+        // All of them work, also those that are in no list.
+        let headers = sample
+            .lines()
+            .filter_map(|line| line.strip_prefix('[')?.strip_suffix(']'));
+        let modules: Vec<_> = headers
+            .filter(|name| kind(name.split('.').next().unwrap()).is_some())
+            .collect();
+        let all = sample.replace("enabled = [\"updates\"]", &format!("enabled = {modules:?}"));
+        let (start, rest) = all.split_once("[pages]").unwrap();
+        let (_, end) = rest.split_once("[screen]").unwrap();
+        for text in [sample.to_owned(), format!("{start}[screen]{end}")] {
+            assert_eq!(check(&text, Path::new("mantel.toml")).err(), None);
+        }
+    }
+
     #[test]
     fn the_settings_page_has_every_setting() {
         let page = include_str!("../docs/settings.md");
@@ -1123,12 +1189,6 @@ mod tests {
             .skip(1)
             .map(|section| section.split_once('\n').unwrap())
             .collect();
-        let known = |text: &str| -> Vec<String> {
-            let error = error(text);
-            let (_, names) = error.split_once("settings are: ").expect(&error);
-            let names = names.lines().next().unwrap().split(", ");
-            names.map(str::to_owned).collect()
-        };
         let mut titles = vec!["modules", "screen", "pages", "night", "Every module"];
         titles.extend(KINDS.iter().map(|kind| kind.name));
         let found: Vec<_> = sections.iter().map(|(title, _)| *title).collect();
@@ -1146,17 +1206,7 @@ mod tests {
                     names.extend(PLACE_KEYS.map(str::to_owned));
                     names
                 }
-                name => {
-                    let on = format!("[modules]\nenabled = ['{name}']\n[{name}]\n{PLACE}");
-                    let mut names = known(&format!("{on}'?' = 1"));
-                    names.retain(|name| !PLACE_KEYS.contains(&name.as_str()));
-                    for list in ["calendars", "entities"] {
-                        if names.iter().any(|name| name == list) {
-                            names.extend(known(&format!("{on}{list} = [{{ '?' = 1 }}]")));
-                        }
-                    }
-                    names
-                }
+                name => known_of(name),
             };
             if title == "pages" {
                 names.push("every".into());
