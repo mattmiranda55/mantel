@@ -89,6 +89,8 @@ struct Weather {
     days: usize,
     today: bool,
     layout: Layout,
+    /// Whose data it is, for a source whose license asks to say so on screen.
+    credit: Option<&'static str>,
     color: Color,
     now: ZonedDateTime,
     /// When the forecast on screen has to move on to the next hour or day.
@@ -106,14 +108,14 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if !s.current && s.days == 0 {
         return Err("there is nothing to show with current off and days at 0".into());
     }
-    let get: Get = match s.source {
+    let (get, credit): (Get, _) = match s.source {
         Source::WeatherGov => {
             let source = weather_gov::Source::new(s.latitude, s.longitude, s.units);
-            Box::new(move || source.fetch())
+            (Box::new(move || source.fetch()), None)
         }
         Source::OpenMeteo => {
             let source = open_meteo::Source::new(s.latitude, s.longitude, s.units);
-            Box::new(move || source.fetch())
+            (Box::new(move || source.fetch()), Some("Open-Meteo.com"))
         }
     };
     Ok(Box::new(Weather {
@@ -124,6 +126,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         days: s.days,
         today: s.today,
         layout: s.layout,
+        credit,
         color: color(&s.color)?,
         now: ZonedDateTime::default(),
         changes_at: None,
@@ -173,18 +176,25 @@ impl Module for Weather {
         let today = forecast.today(now);
         let skip = |day: &Day| !self.today && day.date <= today;
         let days = forecast.days(now).filter(|day| !skip(day)).take(self.days);
+        let credit = self.credit.map(|credit| {
+            self.text(credit.into(), look.size * 0.11, 500.0, look)
+                .align(look.align)
+                .opacity(0.5)
+        });
         if self.layout == Layout::Stacked {
             return col()
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
                 .children(current.map(|period| self.current(period, look)))
-                .children(days.map(|day| self.day_line(&day, today, look)));
+                .children(days.map(|day| self.day_line(&day, today, look)))
+                .children(credit);
         }
-        row()
+        let forecast = row()
             .items_center()
             .gap(look.size * 0.35)
             .children(current.map(|period| self.current(period, look)))
-            .children(days.map(|day| self.day(&day, today, look)))
+            .children(days.map(|day| self.day(&day, today, look)));
+        col().gap(look.size * 0.04).child(forecast).children(credit)
     }
 }
 
