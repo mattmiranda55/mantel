@@ -1,6 +1,7 @@
 //! Reads `mantel.toml`: which modules are on, and a section for each.
 
-use crate::modules::{KINDS, Kind};
+use crate::hours::Hours;
+use crate::modules::{KINDS, Kind, every_ms};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
@@ -10,9 +11,24 @@ pub const STARTER: &str = include_str!("starter.toml");
 
 const HIDDEN: &str = "<hidden>";
 
+#[allow(dead_code)]
 pub struct Config {
     pub screen: Screen,
+    /// Every module that is used, once.
     pub modules: Vec<Entry>,
+    /// In the order of the file. Without any, all modules show.
+    pub pages: Vec<Page>,
+    /// How long a page stays, in milliseconds.
+    pub every_ms: i64,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub name: String,
+    /// What is only on some pages, this one included.
+    pub modules: Vec<String>,
+    pub hours: Option<Hours>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -132,11 +148,25 @@ impl TryFrom<Value> for Length {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Modules {
+    enabled: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageSettings {
     enabled: Vec<String>,
+    from: Option<String>,
+    to: Option<String>,
 }
 
 fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
+}
+
+/// Whether a name can be a label or a page.
+fn is_name(name: &str) -> bool {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    !name.is_empty() && name.chars().all(allowed)
 }
 
 /// Finds the kind in "date" or "date.paris".
@@ -146,13 +176,12 @@ fn enabled_kind(name: &str) -> Result<&'static Kind, String> {
         None => (name, None),
     };
     let kind = kind(kind_name).ok_or(format!(
-        "[modules] there is no module called {kind_name:?}. The modules are: {}",
+        "there is no module called {kind_name:?}. The modules are: {}",
         known()
     ))?;
-    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    if label.is_some_and(|label| label.is_empty() || !label.chars().all(allowed)) {
+    if label.is_some_and(|label| !is_name(label)) {
         return Err(format!(
-            "[modules] {name:?} needs a label after the dot, made of letters, digits, - and _"
+            "{name:?} needs a label after the dot, made of letters, digits, - and _"
         ));
     }
     Ok(kind)
@@ -207,6 +236,74 @@ fn take(file: &mut Table, name: &str) -> Result<Option<Table>, String> {
     }
 }
 
+/// Reads how long each page stays, and the pages.
+fn pages(mut section: Table) -> Result<(i64, Vec<Page>), String> {
+    let every = match section.remove("every") {
+        None => "1m".into(),
+        Some(Value::String(every)) => every,
+        Some(other) => other.to_string(),
+    };
+    let every_ms = every_ms(&every).map_err(|e| format!("[pages] {e}"))?;
+    if every_ms < 5_000 {
+        return Err(format!(
+            "[pages] every is {every:?}, but can't be under \"5s\""
+        ));
+    }
+    let pages = section.into_iter().map(|(name, page)| {
+        let Value::Table(page) = page else {
+            return Err(format!(
+                "[pages] there is no setting {name:?}, only every. A page is a section: [pages.{name}]"
+            ));
+        };
+        if !is_name(&name) {
+            return Err(format!(
+                "[pages] {name:?} has to be made of letters, digits, - and _"
+            ));
+        }
+        let at = format!("pages.{name}");
+        let PageSettings { enabled, from, to } = self::section(&at, page)?;
+        let hours = match (from, to) {
+            (None, None) => None,
+            (Some(from), Some(to)) => {
+                Some(Hours::new(&from, &to).map_err(|e| format!("[{at}] {e}"))?)
+            }
+            (Some(_), None) => return Err(format!("[{at}] from also needs to")),
+            (None, Some(_)) => return Err(format!("[{at}] to also needs from")),
+        };
+        Ok(Page {
+            name,
+            modules: enabled,
+            hours,
+        })
+    });
+    Ok((every_ms, pages.collect::<Result<_, _>>()?))
+}
+
+/// Every module that is used, once, each after the section that enables it.
+fn used(everywhere: Vec<String>, pages: &[Page]) -> Result<Vec<(String, String)>, String> {
+    let pages = pages
+        .iter()
+        .map(|page| (format!("pages.{}", page.name), page.modules.clone()));
+    let mut used: Vec<(String, String)> = Vec::new();
+    for (at, names) in std::iter::once(("modules".into(), everywhere)).chain(pages) {
+        for (index, name) in names.iter().enumerate() {
+            if names[..index].contains(name) {
+                return Err(format!("[{at}] {name:?} is enabled twice"));
+            }
+            match used.iter().find(|(_, other)| other == name) {
+                None => used.push((at.clone(), name.clone())),
+                Some((first, _)) if first == "modules" => {
+                    return Err(format!(
+                        "[{at}] {name:?} is in [modules], so it is already on every page"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(used)
+}
+
 pub fn parse(text: &str) -> Result<Config, String> {
     let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let screen: Screen = match take(&mut file, "screen")? {
@@ -222,17 +319,25 @@ pub fn parse(text: &str) -> Result<Config, String> {
             return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
         }
     }
-    let modules = take(&mut file, "modules")?.ok_or("there is no [modules] section")?;
-    let Modules { enabled } = section("modules", modules)?;
+    let (every_ms, pages) = pages(take(&mut file, "pages")?.unwrap_or_default())?;
+    let everywhere = match take(&mut file, "modules")? {
+        Some(modules) => section::<Modules>("modules", modules)?.enabled,
+        None if pages.is_empty() => return Err("there is no [modules] section".into()),
+        None => None,
+    };
+    let everywhere = match everywhere {
+        Some(names) => names,
+        None if pages.is_empty() => return Err("[modules] missing field `enabled`".into()),
+        None => Vec::new(),
+    };
 
-    let mut labelled = take_labelled(&mut file, &enabled);
+    let used = used(everywhere, &pages)?;
+    let names: Vec<_> = used.iter().map(|(_, name)| name.clone()).collect();
+    let mut labelled = take_labelled(&mut file, &names);
 
     let mut entries: Vec<Entry> = Vec::new();
-    for name in &enabled {
-        let kind = enabled_kind(name)?;
-        if entries.iter().any(|entry| entry.name == *name) {
-            return Err(format!("[modules] {name:?} is enabled twice"));
-        }
+    for (at, name) in &used {
+        let kind = enabled_kind(name).map_err(|e| format!("[{at}] {e}"))?;
         let from = if name.contains('.') {
             &mut labelled
         } else {
@@ -260,6 +365,8 @@ pub fn parse(text: &str) -> Result<Config, String> {
     Ok(Config {
         screen,
         modules: entries,
+        pages,
+        every_ms,
     })
 }
 
@@ -532,6 +639,104 @@ mod tests {
         ] {
             says(&format!("[modules]\nenabled = ['{name}']\n{section}"), why);
         }
+    }
+
+    const PLACE: &str = "x = 1\ny = 1\nsize = 1\n";
+
+    #[test]
+    fn pages_are_read_in_order() {
+        let text = format!(
+            "[pages]\nzoo = {{ enabled = ['clock', 'date.a'], from = '20:00', to = '08:00' }}\n\
+            every = '30s'\nart = {{ enabled = ['clock'] }}\nempty = {{ enabled = [] }}\n\
+            [modules]\nenabled = ['news']\n[news]\n{PLACE}feeds = ['https://x.test']\n\
+            [clock]\n{PLACE}[date.a]\n{PLACE}"
+        );
+        let config = check(&text, Path::new("mantel.toml")).unwrap();
+        let names: Vec<_> = config.modules.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["news", "clock", "date.a"]);
+        let page = |name: &str, modules: &[&str], hours| Page {
+            name: name.into(),
+            modules: modules.iter().map(|m| m.to_string()).collect(),
+            hours,
+        };
+        let evening = Hours::new("20:00", "08:00").ok();
+        assert_eq!(
+            config.pages,
+            [
+                page("zoo", &["clock", "date.a"], evening),
+                page("art", &["clock"], None),
+                page("empty", &[], None),
+            ]
+        );
+        assert_eq!(config.every_ms, 30_000);
+        assert!(export(&text).unwrap().contains("[pages.zoo]"));
+
+        let without_modules = format!("[pages.a]\nenabled = ['date']\n{DATE}");
+        let config = check(&without_modules, Path::new("mantel.toml")).unwrap();
+        assert_eq!((config.pages.len(), config.every_ms), (1, 60_000));
+        check(&format!("[modules]\n{without_modules}"), Path::new("m")).unwrap();
+        // A label that forgot its place is still a section of its own.
+        let forgot = "[pages.a]\nenabled = ['date.b']\n[date.b]\ncolor = '#fff'";
+        assert!(error(forgot).contains("[date.b] missing field `x`"));
+    }
+
+    #[test]
+    fn mistakes_in_pages_are_named() {
+        let on = format!("[modules]\nenabled = ['date']\n{DATE}[clock]\n{PLACE}");
+        for (pages, says) in [
+            ("every = '4s'", "[pages] every is \"4s\""),
+            ("every = '-1m'", "[pages] every"),
+            (
+                "every = 30",
+                "[pages] every is \"30\", but has to look like",
+            ),
+            ("every = '99999999h'", "a year"),
+            ("evry = '1m'", "no setting \"evry\""),
+            ("[pages.a]", "[pages.a] missing field `enabled`"),
+            (
+                "[pages.a]\nenabled = ['date']",
+                "[pages.a] \"date\" is in [modules]",
+            ),
+            (
+                "[pages.a]\nenabled = ['clock', 'clock']",
+                "[pages.a] \"clock\" is enabled twice",
+            ),
+            (
+                "[pages.a]\nenabled = ['cloc']",
+                "[pages.a] there is no module called \"cloc\"",
+            ),
+            (
+                "[pages.a]\nenabled = ['clock.']",
+                "[pages.a] \"clock.\" needs a label",
+            ),
+            (
+                "[pages.a]\nenabled = []\nfrom = '08:00'",
+                "[pages.a] from also needs to",
+            ),
+            (
+                "[pages.a]\nenabled = []\nto = '08:00'",
+                "[pages.a] to also needs from",
+            ),
+            (
+                "[pages.a]\nenabled = []\nfrom = '8'\nto = '09:00'",
+                "[pages.a] from is \"8\"",
+            ),
+            (
+                "[pages.a]\nenabled = []\nfrom = '08:00'\nto = '08:00'",
+                "[pages.a] from and to",
+            ),
+            (
+                "[pages.a]\nenabled = []\nstay = '5s'",
+                "[pages.a] unknown field `stay`",
+            ),
+            ("[pages.'a b']\nenabled = []", "\"a b\" has to be made of"),
+        ] {
+            let error = error(&format!("{on}[pages]\n{pages}"));
+            assert!(error.contains(says), "{error}");
+        }
+        assert!(error("[pages]\nevery = '1m'").contains("no [modules] section"));
+        assert!(error("[modules]").contains("missing field `enabled`"));
+        assert!(error("pages = 1").contains("[pages]"));
     }
 
     #[test]

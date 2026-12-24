@@ -232,7 +232,7 @@ how the features before them were done.
 
 **2. Pages**
 - [x] 2.1 Hours of the day (`src/hours.rs`)
-- [ ] 2.2 Read `[pages]` from the config
+- [x] 2.2 Read `[pages]` from the config
 - [ ] 2.3 Show one page at a time
 - [ ] 2.4 Turn pages by time
 - [ ] 2.5 Get the next page ready before it shows

@@ -108,18 +108,21 @@ fn duration(key: &str, time: &str) -> Result<SignedDuration, String> {
 }
 
 /// Reads how often something changes.
-fn every_ms(every: &str) -> Result<i64, String> {
+pub fn every_ms(every: &str) -> Result<i64, String> {
     let time = duration("every", every)?;
     if time < SignedDuration::from_secs(1) {
         return Err(format!("every is {every:?}, but can't be under a second"));
+    }
+    if time > SignedDuration::from_hours(365 * 24) {
+        return Err(format!("every is {every:?}, but can't be over a year"));
     }
     Ok(time.as_millis() as i64)
 }
 
 /// Things change this long after a round time, so that they stay clear of the clock's flip.
-const OFFSET_MS: i64 = 2_000;
+pub const OFFSET_MS: i64 = 2_000;
 
-fn next_change(now_ms: i64, every_ms: i64) -> i64 {
+pub fn next_change(now_ms: i64, every_ms: i64) -> i64 {
     ((now_ms - OFFSET_MS).div_euclid(every_ms) + 1) * every_ms + OFFSET_MS
 }
 
