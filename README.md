@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures, countdowns, to-do lists, Home Assistant and the output of your own scripts.
+scores, pictures, air quality, countdowns, to-do lists, Home Assistant and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -208,6 +208,26 @@ is a warning, use a section of its own with `current = false`, `days = 0` and `w
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mantel rounds the numbers and works out each
 day's high, low and icon from the hourly forecast. Open-Meteo is free for non-commercial use, up to 10,000
 requests a day. Mantel makes about 144.
+
+### Air quality
+
+```toml
+[air]
+x = "3%"
+y = "30%"
+size = "4%"               # the height of the number
+anchor = "top-left"
+latitude = 38.8895
+longitude = -77.0353
+scale = "us"              # or "eu"
+words = true              # "Moderate"
+```
+
+[Air quality data by Open-Meteo.com](https://open-meteo.com/en/docs/air-quality-api), under the same terms as the
+weather. It contains modified Copernicus Atmosphere Monitoring Service information 2026. Neither the European
+Commission nor ECMWF is responsible for any use of it. The words are those of
+[AirNow](https://www.airnow.gov/aqi/aqi-basics/) and the
+[European Environment Agency](https://airindex.eea.europa.eu/AQI/index.html).
 
 ### News
 

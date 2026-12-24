@@ -8,8 +8,8 @@ mod weather_gov;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, short_day, twelve,
-    white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, on_earth, problem, settings,
+    short_day, twelve, white, yes,
 };
 use crate::words::{Words, fill};
 use forecast::{Day, Description, Forecast, Period, Units};
@@ -124,9 +124,7 @@ struct Weather {
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let s: Settings = settings(section)?;
-    if !(-90.0..=90.0).contains(&s.latitude) || !(-180.0..=180.0).contains(&s.longitude) {
-        return Err("latitude goes from -90 to 90 and longitude from -180 to 180".into());
-    }
+    on_earth(s.latitude, s.longitude)?;
     if s.days > 6 {
         return Err(format!("days is {}, but can't be more than 6", s.days));
     }

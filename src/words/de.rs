@@ -80,6 +80,23 @@ pub static DE: Words = Words {
     ],
     weather_code: "Wettercode {}",
 
+    air_us: [
+        "Gut",
+        "Mäßig",
+        "Ungesund für empfindliche Gruppen",
+        "Ungesund",
+        "Sehr ungesund",
+        "Gefährlich",
+    ],
+    air_eu: [
+        "Gut",
+        "Annehmbar",
+        "Mittelmäßig",
+        "Schlecht",
+        "Sehr schlecht",
+        "Äußerst schlecht",
+    ],
+
     time_until: "Noch {time} bis {name}",
     is_today: "Heute ist {}",
     days: Count("{} Tag", "{} Tage"),

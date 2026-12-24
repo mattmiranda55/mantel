@@ -80,6 +80,23 @@ pub static IT: Words = Words {
     ],
     weather_code: "Codice meteo {}",
 
+    air_us: [
+        "Buona",
+        "Moderata",
+        "Malsana per gruppi sensibili",
+        "Malsana",
+        "Molto malsana",
+        "Pericolosa",
+    ],
+    air_eu: [
+        "Buona",
+        "Discreta",
+        "Moderata",
+        "Scadente",
+        "Molto scadente",
+        "Estremamente scadente",
+    ],
+
     time_until: "{time} a {name}",
     is_today: "{} è oggi",
     days: Count("{} giorno", "{} giorni"),

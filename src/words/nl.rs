@@ -80,6 +80,23 @@ pub static NL: Words = Words {
     ],
     weather_code: "Weercode {}",
 
+    air_us: [
+        "Goed",
+        "Matig",
+        "Ongezond voor gevoelige groepen",
+        "Ongezond",
+        "Zeer ongezond",
+        "Gevaarlijk",
+    ],
+    air_eu: [
+        "Goed",
+        "Redelijk",
+        "Matig",
+        "Slecht",
+        "Zeer slecht",
+        "Extreem slecht",
+    ],
+
     time_until: "Nog {time} tot {name}",
     is_today: "{} is vandaag",
     days: Count("{} dag", "{} dagen"),

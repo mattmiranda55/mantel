@@ -2,6 +2,7 @@
 //!
 //! To add one, make its folder, export a `KIND` from it and list that in `KINDS`.
 
+pub mod air;
 pub mod calendar;
 pub mod clock;
 pub mod countdown;
@@ -37,6 +38,7 @@ pub const KINDS: &[Kind] = &[
     home_assistant::KIND,
     countdown::KIND,
     todo::KIND,
+    air::KIND,
 ];
 
 pub struct Kind {
@@ -141,6 +143,15 @@ fn twelve() -> u8 {
 
 fn color(hex: &str) -> Result<Color, String> {
     rune::color::hex(hex).ok_or(format!("color {hex:?} is not like \"#ffffff\""))
+}
+
+/// Checks a place.
+fn on_earth(latitude: f64, longitude: f64) -> Result<(), String> {
+    if (-90.0..=90.0).contains(&latitude) && (-180.0..=180.0).contains(&longitude) {
+        Ok(())
+    } else {
+        Err("latitude goes from -90 to 90 and longitude from -180 to 180".into())
+    }
 }
 
 /// Reads a path that starts with `/` or `~/`. Any other gives `None`.

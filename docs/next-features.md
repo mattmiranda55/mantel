@@ -270,7 +270,7 @@ how the features before them were done.
 - [x] 9.1 Chance of rain
 - [x] 9.2 The next hours
 - [x] 9.3 Weather warnings
-- [ ] 9.4 `air`: air quality
+- [x] 9.4 `air`: air quality
 
 **10. `sun`**
 - [ ] 10.1 Sunrise, sunset and the moon, without the network

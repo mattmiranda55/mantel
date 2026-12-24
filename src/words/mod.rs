@@ -53,6 +53,10 @@ pub struct Words {
     pub weather: [(u16, &'static str); 29],
     pub weather_code: &'static str,
 
+    /// The levels of the American and the European scale for the air, from good to bad.
+    pub air_us: [&'static str; 6],
+    pub air_eu: [&'static str; 6],
+
     /// With `{time}` and `{name}`.
     pub time_until: &'static str,
     pub is_today: &'static str,

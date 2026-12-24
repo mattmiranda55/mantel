@@ -87,11 +87,10 @@ def open_meteo(query):
 
 
 def air_quality(query):
-    now = int(datetime.now().timestamp())
-    return {
-        "timezone": "GMT",
-        "current": {"time": now, "interval": HOUR, "us_aqi": 53, "european_aqi": 34},
-    }
+    values = {"us_aqi": 53, "european_aqi": 34}
+    asked = {name: values[name] for name in query["current"][0].split(",")}
+    now = int(datetime.now().timestamp()) // HOUR * HOUR
+    return {"timezone": "GMT", "current": {"time": now, "interval": HOUR} | asked}
 
 
 def weather_gov(path, query):
