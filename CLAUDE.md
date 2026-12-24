@@ -6,7 +6,7 @@ the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
 far are `clock`, `flip-clock`, `analog-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
-`countdown`, `todo`, `home-assistant`, `air`, `sun`, `text`, `qr`, `system`, `updates` and `script`.
+`countdown`, `todo`, `home-assistant`, `air`, `sun`, `text`, `qr`, `system`, `updates`, `assistant` and `script`.
 
 ## Why it exists
 
@@ -21,7 +21,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 ## Agreed design
 
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
-  `uninstall`, `page`, `screen`, `say`, `config export`. A systemd user service handles login start and crash restarts.
+  `uninstall`, `page`, `screen`, `say`, `ask`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy without links, keys, locations, texts and commands.
 - **Live reload:** a bad edit shows the errors and keeps the last working layout. `src/mistakes.rs` words them and
@@ -127,6 +127,9 @@ location in them. Mask those before printing anything from there.
 - `calcard` expands repeating events. `prepare` in `calendar/ics.rs` works around four faults in it, so
   rerun those tests when bumping it.
 - `home-assistant` only reads. Neither its token nor its link may show up in a message.
+- `assistant` sends plain requests to Claude and ChatGPT, because Claude's SDK would add an async runtime and 39 packages.
+  Every answer costs money, so `Api::ask` only returns an `Err` that `Fetch` tries again after a minute if nobody
+  was paid. Never log a key, a prompt or a question.
 - Team logos are trademarked, so they are downloaded to `~/.cache/mantel/logos`. Don't commit them.
 - iCloud sends some calendars gzipped without being asked, so `ureq` needs its `gzip` feature.
 

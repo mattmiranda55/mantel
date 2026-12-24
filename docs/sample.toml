@@ -24,7 +24,7 @@ to = "23:59"
 [pages.news]
 enabled = ["calendar", "calendar.month", "sports", "news"]
 
-# home-assistant and images.bucket are in no list, because they need a link and a key of your own.
+# home-assistant, assistant and images.bucket are in no list, because they need a link or a key of your own.
 [pages.home]
 enabled = ["images", "todo", "text", "text.chores", "qr", "qr.menu", "system", "script.uptime"]
 
@@ -344,6 +344,25 @@ entities = [
   { id = "light.kitchen" },
 ]
 every = "30s"
+color = "#ffffff"
+
+# What Claude or ChatGPT says to a prompt, and to `mantel ask "How far away is the moon?"`
+[assistant]
+x = "50%"
+y = "68%"
+size = "2.8%"
+anchor = "top"
+width = "34%"
+card = true
+service = "claude"        # or "chatgpt"
+key = "..."               # an API key, which costs money for each answer
+model = "claude-opus-5-6" # leave it out for the usual one
+prompt = "Say good morning, and tell us something that happened on this day in history."
+at = ["06:00", "18:00"]   # when to ask the prompt again
+web = false               # true lets it search the web
+stay = "5m"               # how long the answer to a question stays
+lines = 6                 # the most lines of an answer
+source = true             # which service wrote it, and the websites it used
 color = "#ffffff"
 
 [system]

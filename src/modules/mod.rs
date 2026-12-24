@@ -4,6 +4,7 @@
 
 pub mod air;
 pub mod analog_clock;
+pub mod assistant;
 pub mod calendar;
 pub mod clock;
 pub mod countdown;
@@ -56,6 +57,7 @@ pub const KINDS: &[Kind] = &[
     qr::KIND,
     system::KIND,
     updates::KIND,
+    assistant::KIND,
 ];
 
 pub struct Kind {
@@ -77,6 +79,9 @@ pub trait Module {
     fn is_empty(&self) -> bool {
         false
     }
+
+    /// Takes a question from `mantel ask`. Only the assistant gets one.
+    fn ask(&mut self, _question: &str) {}
 
     /// Called when the module goes off the screen, because its page turned.
     fn hide(&mut self) {}

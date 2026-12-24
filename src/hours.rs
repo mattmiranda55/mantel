@@ -20,7 +20,7 @@ enum Edge {
     Sunset(Place),
 }
 
-fn time(key: &str, text: &str) -> Result<Time, String> {
+pub fn time(key: &str, text: &str) -> Result<Time, String> {
     let two = |digits: &str| match digits.as_bytes() {
         [a, b] if a.is_ascii_digit() && b.is_ascii_digit() => digits.parse().ok(),
         _ => None,
@@ -34,7 +34,7 @@ fn time(key: &str, text: &str) -> Result<Time, String> {
 
 /// When a day's clock gets to a time. A time that is skipped as the clocks go forward counts from
 /// there, and one that comes twice counts the first time.
-fn reaches(date: Date, time: Time, zone: &TimeZone) -> Option<Timestamp> {
+pub fn reaches(date: Date, time: Time, zone: &TimeZone) -> Option<Timestamp> {
     let at = zone.to_ambiguous_timestamp(date.to_datetime(time));
     let skipped = matches!(at.offset(), AmbiguousOffset::Gap { .. });
     let at = at.compatible().ok()?;

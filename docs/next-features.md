@@ -1053,6 +1053,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | `analog-clock` | Put it beside `flip-clock` and watch two flips | move two seconds after the flip, which stays at 60 fps |
 | `qr` | Scan the WiFi code from the monitor with a phone | join the network |
 | Calendar | The month on a page with `flip-clock` | flip at 60 fps |
+| `assistant` | `mantel ask "How far away is the moon?"` with a real key, for each service, with and without `web = true` | answer within half a minute, with its websites if it searched |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |
 | Already built | Leave it running for two days | end with about the memory it had after the first hour |
 | Already built | Restart the Pi | show the dashboard without help |

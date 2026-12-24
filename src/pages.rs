@@ -144,6 +144,12 @@ impl Pages {
         self.current().is_some_and(has) || !self.list.iter().any(has)
     }
 
+    /// The first page that has a module.
+    pub fn page_with(&self, module: &str) -> Option<String> {
+        let has = |page: &&Page| page.modules.iter().any(|name| name == module);
+        self.list.iter().find(has).map(|page| page.name.clone())
+    }
+
     /// When a module gets on screen, if the next page has it and this one doesn't.
     pub fn comes_at(&self, module: &str) -> Option<i64> {
         let coming = |page: &&Page| Some(&page.name) == self.coming.as_ref();

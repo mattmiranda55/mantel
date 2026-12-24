@@ -1,8 +1,8 @@
 //! The window: places the enabled modules on it and reloads the config when it changes.
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
-use crate::control::{self, Asked, Message, Order, Reply, Switch};
-use crate::modules::{Look, Module, OFFSET_MS, Poll, Wake, calm};
+use crate::control::{self, Asked, Message, Order, Reply, Switch, Turn};
+use crate::modules::{Look, Module, OFFSET_MS, Poll, Wake, assistant, calm};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
@@ -156,7 +156,35 @@ fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
             s.message = None;
             Ok(Vec::new())
         }
+        Order::Ask(question) => ask(s, question, now).map(|()| Vec::new()),
     }
+}
+
+/// Gives a question to an assistant, and turns to its page if none is on the screen.
+fn ask(s: &mut State, question: &str, now: &ZonedDateTime) -> Result<(), String> {
+    if s.night.light() == Light::Off {
+        return Err("the screen is off. `mantel screen on` turns it on".into());
+    }
+    let is_one = |shown: &&mut Shown| shown.entry.kind.name == assistant::KIND.name;
+    let mut all: Vec<_> = s.modules.iter_mut().filter(is_one).collect();
+    if all.is_empty() {
+        return Err("no page has an assistant".into());
+    }
+    let late = now - Duration::from_millis(OFFSET_MS as u64);
+    all.retain(|shown| shown.entry.times.contains(&late));
+    let here = all
+        .iter()
+        .position(|shown| s.pages.shows(&shown.entry.name));
+    let shown = all
+        .get_mut(here.unwrap_or(0))
+        .ok_or("the assistant is off the screen now, because of its `when`")?;
+    if here.is_none() {
+        let page = s.pages.page_with(&shown.entry.name);
+        let page = page.expect("a module that isn't shown is on another page");
+        s.pages.pick(&Turn::To(page), now)?;
+    }
+    shown.module.ask(question);
+    Ok(())
 }
 
 /// Shows a config, or the reason that it can't be shown over the layout that is already there.

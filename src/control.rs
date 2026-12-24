@@ -16,6 +16,9 @@ const LONGEST_LINE: u64 = 4_096;
 /// In a message, in characters.
 const LONGEST_TEXT: usize = 200;
 
+/// In characters too.
+const LONGEST_QUESTION: usize = 500;
+
 /// How long to wait for the other side to read or write.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -31,6 +34,8 @@ pub enum Order {
     Say(Message),
     /// Takes the message off the screen.
     Clear,
+    /// For the assistant.
+    Ask(String),
 }
 
 /// Shows a text in the middle of the screen for a while.
@@ -42,25 +47,30 @@ pub struct Message {
 
 impl Message {
     pub fn new(text: &str, seconds: i64) -> Result<Self, String> {
-        let printed = |c: &char| !c.is_control();
-        let words = text
-            .split_whitespace()
-            .map(|word| word.chars().filter(printed).collect());
-        let text = words.collect::<Vec<String>>().join(" ");
-        let count = text.chars().count();
+        let text = one_line(text, LONGEST_TEXT)?;
         if text.is_empty() {
             return Err("there is nothing to say".into());
-        }
-        if count > LONGEST_TEXT {
-            return Err(format!(
-                "that is {count} characters, but can only be {LONGEST_TEXT}"
-            ));
         }
         if !(1..=24 * 3_600).contains(&seconds) {
             return Err("a message can stay from \"1s\" to \"24h\"".into());
         }
         Ok(Self { text, seconds })
     }
+}
+
+fn one_line(text: &str, longest: usize) -> Result<String, String> {
+    let printed = |c: &char| !c.is_control();
+    let words = text
+        .split_whitespace()
+        .map(|word| word.chars().filter(printed).collect());
+    let text = words.collect::<Vec<String>>().join(" ");
+    let count = text.chars().count();
+    if count > longest {
+        return Err(format!(
+            "that is {count} characters, but can only be {longest}"
+        ));
+    }
+    Ok(text)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +89,14 @@ pub enum Switch {
 }
 
 impl Order {
+    pub fn ask(question: &str) -> Result<Self, String> {
+        let question = one_line(question, LONGEST_QUESTION)?;
+        if question.is_empty() {
+            return Err("there is no question".into());
+        }
+        Ok(Self::Ask(question))
+    }
+
     pub fn parse(line: &str) -> Result<Self, String> {
         let words: Vec<_> = line.split_whitespace().collect();
         Ok(match words[..] {
@@ -96,6 +114,7 @@ impl Order {
                     .map_err(|_| "a message needs its seconds first")?;
                 Self::Say(Message::new(&words[2..].join(" "), seconds)?)
             }
+            ["ask", ..] => Self::ask(&words[1..].join(" "))?,
             ["page", ..] => return Err("page takes one name".into()),
             ["screen", ..] => return Err("screen needs on, off or auto".into()),
             _ => return Err(format!("there is no command {:?}", words.join(" "))),
@@ -116,6 +135,7 @@ impl fmt::Display for Order {
             Self::Screen(Switch::Auto) => write!(f, "screen auto"),
             Self::Say(message) => write!(f, "say {} {}", message.seconds, message.text),
             Self::Clear => write!(f, "say"),
+            Self::Ask(question) => write!(f, "ask {question}"),
         }
     }
 }
@@ -296,6 +316,7 @@ mod tests {
             Order::Screen(Switch::On),
             Order::Screen(Switch::Off),
             Order::Screen(Switch::Auto),
+            Order::Ask("How far is the moon?".into()),
             Order::Say(Message::new("Dinner\n is\tready ✓", 30).unwrap()),
             Order::Clear,
         ] {

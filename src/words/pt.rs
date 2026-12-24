@@ -4,6 +4,7 @@ use super::{Count, Home, Words};
 
 pub static PT: Words = Words {
     code: "pt",
+    language: "Portuguese",
 
     weekdays: [
         ("segunda-feira", "seg."),

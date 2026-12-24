@@ -329,6 +329,27 @@ def home_assistant(entity):
     return {"entity_id": entity, "state": state, "attributes": about}
 
 
+def assistant(body, claude):
+    """Answers as Claude or ChatGPT would. The number is how many questions came before."""
+    asked = body["messages" if claude else "input"]
+    question = asked[-1]["content"]
+    links = []
+    if "far" in question:
+        links = ["https://science.nasa.gov/moon/facts"]
+        text = "The moon is about 239,000 miles away. A flight there took the Apollo crews three days."
+    elif "morning" in question:
+        text = "Good morning! On this day in 1967, the first Super Bowl was played in Los Angeles."
+    else:
+        text = f"Nothing is made up for this one. It follows {len(asked) // 2} others."
+    if claude:
+        sources = [{"type": "web_search_result_location", "url": link} for link in links]
+        content = [{"type": "text", "text": text, "citations": sources}]
+        return {"stop_reason": "end_turn", "content": content}
+    sources = [{"type": "url_citation", "url": link} for link in links]
+    part = {"type": "output_text", "text": text, "annotations": sources}
+    return {"status": "completed", "output": [{"type": "message", "content": [part]}]}
+
+
 def answer(host, path, query):
     if host == "api.open-meteo.com":
         return open_meteo(query)
@@ -366,6 +387,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "there is nothing here")
         text = found if isinstance(found, (str, bytes)) else json.dumps(found)
         # Cut in the middle, as when a connection drops.
+        self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
+
+    def do_POST(self):
+        link = urlsplit(self.path)
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if mode == "errors":
+            return self.reply(500, "broken on purpose")
+        text = json.dumps(assistant(body, "anthropic" in link.path))
         self.reply(200, text[: len(text) // 2] if mode == "broken" else text)
 
     def reply(self, status, text):

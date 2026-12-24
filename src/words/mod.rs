@@ -24,6 +24,8 @@ use pt::PT;
 pub struct Words {
     /// What `language` calls it.
     pub code: &'static str,
+    /// In English, for the assistant.
+    pub language: &'static str,
 
     /// From Monday on, in full and short.
     pub weekdays: [(&'static str, &'static str); 7],

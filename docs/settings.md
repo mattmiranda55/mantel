@@ -13,7 +13,7 @@ times like `"30s"`, `"5m"` or `"2h"`.
 [analog-clock](#analog-clock) · [date](#date) · [weather](#weather) · [air](#air) ·
 [sun](#sun) · [news](#news) · [calendar](#calendar) · [sports](#sports) · [images](#images) · [countdown](#countdown) ·
 [todo](#todo) · [home-assistant](#home-assistant) · [text](#text) · [qr](#qr) · [system](#system) ·
-[updates](#updates) · [script](#script)
+[updates](#updates) · [assistant](#assistant) · [script](#script)
 
 This is the sample, page by page, with made-up data:
 
@@ -641,6 +641,44 @@ anchor = "bottom"
 | Setting | Default | |
 |---|---|---|
 | `color` | `"#999999"` | |
+
+## assistant
+
+What Claude or ChatGPT says to a prompt of your own, and to questions. `size` is the height of the letters.
+
+```toml
+[assistant]
+x = "50%"
+y = "80%"
+size = "3%"
+service = "claude"
+key = "..."
+prompt = "Say good morning, and tell us something that happened on this day in history."
+at = ["06:00"]
+```
+
+| Setting | Default | |
+|---|---|---|
+| `service` | | `"claude"` or `"chatgpt"`. |
+| `key` | | An API key, from [platform.claude.com](https://platform.claude.com) or [platform.openai.com](https://platform.openai.com). |
+| `model` | | Without it, `claude-opus-5-6` or `gpt-6.2-sol`. |
+| `prompt` | | What to ask it every day. Without it, there is nothing on the screen until somebody asks something. |
+| `at` | `["06:00"]` | When to ask the `prompt` again, on a 24-hour clock. It also asks when mantel starts. |
+| `web` | `false` | Lets it search the web, for news or the weather. |
+| `stay` | `"5m"` | How long the answer to a question stays, up to `"24h"`. |
+| `lines` | `8` | The most lines of an answer. It is asked to keep to that. |
+| `source` | `true` | Which service wrote it, and the websites it used. |
+| `color` | `"#ffffff"` | |
+
+To ask something, run `mantel ask "How far away is the moon?"` on the Pi. A question can follow up on the last ones while
+their answer is on the screen. If the assistant is on another page, that page comes first. Mantel doesn't listen to a
+microphone, but a program that turns speech into text can run this command.
+
+- **It costs money.** You pay the service for each answer, and more with `web`. A subscription to Claude or ChatGPT
+  doesn't include the API. Set a spending limit where you got the key.
+- **What it sends:** your prompt or question, the language of the screen, and the date and time. Nothing else that is on
+  the screen. Your agreement with the service says how long it keeps that. ChatGPT is asked not to store it.
+- Answers can be wrong.
 
 ## script
 

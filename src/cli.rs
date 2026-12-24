@@ -26,6 +26,7 @@ Usage: mantel <command>
   screen auto     go by the night again
   say TEXT        show a text on the screen for 30 seconds, or --for 5m
   say --clear     take it off the screen
+  ask QUESTION    have the assistant answer it on the screen
   config export   print the config without links, keys and other private things
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
@@ -49,7 +50,7 @@ Options:
 The dashboard rereads its config whenever you save it. Esc or q closes it.";
 
 /// The first word of each.
-const COMMANDS: [&str; 16] = [
+const COMMANDS: [&str; 17] = [
     "init",
     "start",
     "stop",
@@ -60,6 +61,7 @@ const COMMANDS: [&str; 16] = [
     "page",
     "screen",
     "say",
+    "ask",
     "config",
     "update",
     "uninstall",
@@ -125,6 +127,9 @@ fn say(args: &[String]) -> Result<Order, String> {
 fn parse(args: &[String]) -> Result<Command, String> {
     if args.first().is_some_and(|command| command == "say") {
         return say(&args[1..]).map(Command::Order);
+    }
+    if args.first().is_some_and(|command| command == "ask") {
+        return Order::ask(&args[1..].join(" ")).map(Command::Order);
     }
     let mut words = Vec::new();
     let (mut config, mut windowed, mut follow) = (None, false, false);
@@ -340,6 +345,12 @@ mod tests {
         assert_eq!(command("say Dinner is ready"), say("Dinner is ready", 30));
         assert_eq!(command("say --for 5m Dinner -f"), say("Dinner -f", 300));
         assert_eq!(command("say --clear"), Ok(Command::Order(Order::Clear)));
+        let question = Order::Ask("How far is --config -f?".into());
+        assert_eq!(
+            command("ask How far is --config -f?"),
+            Ok(Command::Order(question))
+        );
+        assert!(command("ask").unwrap_err().contains("no question"));
         assert_eq!(command("init"), Ok(Command::Init { layout: None }));
         let layout = Some("desk".into());
         assert_eq!(command("init desk"), Ok(Command::Init { layout }));

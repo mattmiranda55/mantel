@@ -4,8 +4,8 @@ A customizable always-on dashboard for the Raspberry Pi and other Linux machines
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are three clocks, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text, the
-Pi's own temperature and memory, and the output of your own scripts.
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, Claude or ChatGPT, QR codes,
+your own text, the Pi's own temperature and memory, and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -188,6 +188,7 @@ mantel screen auto        # go by the night again
 mantel say "Dinner is ready"          # in the middle of the screen for 30 seconds
 mantel say --for 5m "Dinner is ready"
 mantel say --clear
+mantel ask "How far away is the moon?"  # the assistant answers on the screen
 ```
 
 A page picked this way stays for at least one `every`, even outside its hours. A change waits up to three seconds if the
@@ -316,6 +317,16 @@ file = "~/todo.md"        # with lines like "- [ ] Milk"
 link = "http://homeassistant.local:8123"
 token = "..."             # a long-lived access token
 entities = [{ id = "sensor.living_room_temperature", name = "Living room" }]
+```
+
+**An assistant.** What Claude or ChatGPT says to a prompt every morning, and to `mantel ask`. It needs an API key, and you
+pay the service for each answer.
+
+```toml
+[assistant]
+service = "claude"        # or "chatgpt"
+key = "..."
+prompt = "Say good morning, and tell us something that happened on this day in history."
 ```
 
 **Your own text.** One text, or several that take turns, such as quotes or chores.
