@@ -474,6 +474,34 @@ tokens. It can do everything that you can, so it is safer to add a separate user
 there. With an `http://` link it crosses your home network unencrypted. `mantel config export` hides the
 link, the token and the entities.
 
+### Your own text
+
+```toml
+[text]
+x = "50%"
+y = "80%"
+size = "4%"               # the height of the letters
+text = """
+Good morning
+Have a nice day"""
+color = "#ffffff"
+weight = 500              # how bold it is. The font that comes with mantel has 400, 500 and 600
+shadow = false            # true keeps it readable over pictures
+```
+
+With a `width`, long lines wrap. Several texts can take turns, such as quotes or chores:
+
+```toml
+[text.chores]
+x = "50%"
+y = "90%"
+size = "3%"
+texts = ["Water the plants", "Take out the recycling"]
+every = "24h"             # changes at midnight. "1h" if you leave it out
+```
+
+`mantel config export` hides the texts.
+
 ## Changes and mistakes
 
 Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and

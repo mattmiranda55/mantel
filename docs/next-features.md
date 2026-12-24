@@ -285,7 +285,7 @@ how the features before them were done.
 - [x] 12.3 `mantel say`
 
 **13. More small modules**
-- [ ] 13.1 `text`
+- [x] 13.1 `text`
 - [ ] 13.2 `qr`
 - [ ] 13.3 `system`
 

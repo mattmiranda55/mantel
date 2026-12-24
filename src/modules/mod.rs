@@ -15,13 +15,14 @@ pub mod news;
 pub mod script;
 pub mod sports;
 pub mod sun;
+pub mod text;
 pub mod todo;
 pub mod weather;
 
 use crate::words::Words;
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
-use rune::{Align, Color, El, Family, TextStyle, Tx, Waker, text};
+use rune::{Align, Color, El, Family, TextStyle, Tx, Waker};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 use toml::Table;
@@ -41,6 +42,7 @@ pub const KINDS: &[Kind] = &[
     todo::KIND,
     air::KIND,
     sun::KIND,
+    text::KIND,
 ];
 
 pub struct Kind {
@@ -226,7 +228,7 @@ fn shadowed(text: El, size: f32) -> El {
 
 /// Says why a module has nothing to show.
 fn problem(name: &str, why: &str, look: &Look) -> El {
-    text(format!("[{name}] {why}"))
+    rune::text(format!("[{name}] {why}"))
         .wrap()
         .w(look.width.unwrap_or(look.screen_w * 0.4))
         .align(look.align)
