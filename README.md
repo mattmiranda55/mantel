@@ -75,7 +75,7 @@ size = "4%"
 `font` sets a TTF or OTF file, under `[screen]` for everything or in one module's section. The path
 starts from the config's folder, or from `~/`.
 
-`language` under `[screen]` sets the language of the screen: `"en", "de", "es", "fr", "it"`. weather.gov and ESPN only write English, so set
+`language` under `[screen]` sets the language of the screen: `"en", "de", "es", "fr", "it", "nl"`. weather.gov and ESPN only write English, so set
 `source = "open-meteo"` for the weather with any other. The `format` of a
 `date` takes [strftime's codes](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications)
 and stays as you write it, with the names of days and months in that language. Without a `format`, the date is
