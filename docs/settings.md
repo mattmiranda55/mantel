@@ -310,7 +310,7 @@ feeds = ["https://feeds.npr.org/1001/rss.xml"]
 
 | Setting | Default | |
 |---|---|---|
-| `feeds` | | Links to RSS or Atom feeds. |
+| `feeds` | | Links to RSS or Atom feeds. They can have a login, like a [calendar](#calendar)'s. |
 | `every` | `"15s"` | How long each headline stays. |
 | `lines` | `2` | Longer headlines are cut short. |
 | `summary` | `0` | How many lines to show of the text that a feed has about a headline. |
@@ -356,7 +356,7 @@ Each entry of `calendars` has:
 
 | Setting | Default | |
 |---|---|---|
-| `link` | | The ICS link that iCloud, Google or Outlook gives you. Anyone who has it can read the calendar. |
+| `link` | | The ICS link that iCloud, Google or Outlook gives you. Anyone who has it can read the calendar. If a server asks for a login, write it as `https://name:password@example.com/a.ics`, with `%40` for an `@` in the password. |
 | `file` | | Or an ICS file on this machine, which starts with `/` or `~/`. |
 | `color` | `"#5cb0ff"` | The color of its dots. |
 

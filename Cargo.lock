@@ -731,9 +731,11 @@ dependencies = [
 name = "mantel"
 version = "0.1.0-beta.2"
 dependencies = [
+ "base64",
  "calcard",
  "feed-rs",
  "jiff",
+ "percent-encoding",
  "qrcodegen",
  "quick-xml",
  "rqrr",

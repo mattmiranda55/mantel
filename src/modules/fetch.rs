@@ -1,16 +1,18 @@
 //! Fetches things on a thread of its own, so that a slow network never holds up the screen.
 
 use super::OFFSET_MS;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use jiff::Timestamp;
+use percent_encoding::percent_decode_str;
 use rune::Waker;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ureq::Agent;
-#[cfg(debug_assertions)]
-use ureq::http::{Request, Uri};
-#[cfg(debug_assertions)]
-use ureq::{SendBody, middleware::MiddlewareNext};
+use ureq::SendBody;
+use ureq::http::{HeaderValue, Request, Uri};
+use ureq::middleware::MiddlewareNext;
 
 /// How long to wait after a failure, unless it runs more often.
 const RETRY: Duration = Duration::from_secs(60);
@@ -145,7 +147,13 @@ pub fn text(agent: &Agent, link: &str) -> Result<String, ureq::Error> {
 pub fn agent() -> Agent {
     let config = Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(300)));
+        .timeout_global(Some(Duration::from_secs(300)))
+        .middleware(|mut request: Request<SendBody>, next: MiddlewareNext| {
+            if let Some(login) = login(request.uri()) {
+                request.headers_mut().insert("authorization", login);
+            }
+            next.handle(request)
+        });
     #[cfg(debug_assertions)]
     let config = match std::env::var("MANTEL_WEB") {
         Ok(server) => config.middleware(
@@ -157,6 +165,16 @@ pub fn agent() -> Agent {
         Err(_) => config,
     };
     config.build().into()
+}
+
+/// The login in a link, whose name and password can have letters written like "%40".
+fn login(link: &Uri) -> Option<HeaderValue> {
+    let (login, _) = link.authority()?.as_str().rsplit_once('@')?;
+    let login: Vec<_> = percent_decode_str(login).collect();
+    let value = format!("Basic {}", BASE64_STANDARD.encode(login));
+    let mut value = HeaderValue::from_str(&value).expect("base64 only has plain letters");
+    value.set_sensitive(true);
+    Some(value)
 }
 
 /// Points a link at a server with made-up data, such as `scripts/fake-web.py`.
@@ -255,6 +273,19 @@ pub mod tests {
         wakes.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(!fetch.listen());
         assert_eq!(fetch.failing_since, Some(since));
+    }
+
+    #[test]
+    fn a_login_in_a_link_is_sent() {
+        let link = serve(|request| {
+            let logins = request
+                .lines()
+                .filter(|line| line.starts_with("authorization"));
+            (200, logins.collect::<Vec<_>>().join("\n"))
+        });
+        let link = link.replace("http://", "http://me:p%40ss@");
+        let login = "authorization: Basic bWU6cEBzcw==";
+        assert_eq!(text(&agent(), &link).unwrap(), login);
     }
 
     #[test]
