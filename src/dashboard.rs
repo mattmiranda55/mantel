@@ -2,13 +2,13 @@
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::control::{self, Asked, Message, Order, Reply, Switch};
-use crate::modules::{Look, Module, Poll, Wake, calm};
+use crate::modules::{Look, Module, OFFSET_MS, Poll, Wake, calm};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use crate::words::{self, Words};
-use jiff::ZonedDateTime;
+use jiff::{Timestamp, ZonedDateTime};
 use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
     col, el, text,
@@ -310,10 +310,34 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     {
         wake_by(Wake::At(at));
     }
+    // Modules with times of their own come and go clear of the clock's flip.
+    let late = |at: &ZonedDateTime| at - Duration::from_millis(OFFSET_MS as u64);
     for shown in &mut s.modules {
-        let on = !s.dark && s.pages.shows(&shown.entry.name);
+        let times = &shown.entry.times;
+        let on_page = s.pages.shows(&shown.entry.name);
+        let on = !s.dark && on_page && times.contains(&late(&now));
         let was_on = shown.on.replace(on);
-        let comes_at = s.pages.comes_at(&shown.entry.name);
+        let next = times.next_change(&late(&now));
+        let next = next.map(|at| at.as_millisecond() + OFFSET_MS);
+        if on_page
+            && !s.dark
+            && let Some(at) = next
+        {
+            wake_by(Wake::At(at));
+        }
+        if was_on.is_some_and(|was_on| was_on != on) {
+            changed = true;
+            wake_by(Wake::At(now_ms + SETTLE_MS));
+        }
+        let comes_at = if on_page {
+            next.filter(|_| !on)
+        } else {
+            s.pages.comes_at(&shown.entry.name)
+        };
+        let comes_at = comes_at.filter(|at| {
+            let at = Timestamp::from_millisecond(*at).expect("it is within a year");
+            times.contains(&late(&at.to_zoned_datetime(now.time_zone().clone())))
+        });
         let load_at = comes_at.filter(|_| !s.dark && shown.module.loads_ahead());
         let ahead = load_at.is_some_and(|at| at - AHEAD_MS <= now_ms);
         if ahead {

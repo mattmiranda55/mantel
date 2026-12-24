@@ -103,6 +103,12 @@ width = 590               # or "30%"
 
 `card` and `card_border` under `[screen]` set the colors of the boxes.
 
+Any module can also come and go by the clock:
+
+```toml
+when = { from = "06:00", to = "11:00", weekdays = ["saturday", "sunday"] }
+```
+
 To use a module more than once, add a label to its name:
 
 ```toml

@@ -1,6 +1,6 @@
 //! Reads `mantel.toml`: which modules are on, and a section for each.
 
-use crate::hours::Hours;
+use crate::hours::{Hours, Times, Weekday};
 use crate::mistakes::{self, explain, locate, read_all, unknown};
 use crate::modules::{KINDS, Kind, every_ms, whole_path};
 use crate::night::Light;
@@ -40,7 +40,7 @@ pub struct Page {
     pub name: String,
     /// What is only on some pages, this one included.
     pub modules: Vec<String>,
-    pub hours: Option<Hours>,
+    pub times: Times,
 }
 
 #[derive(Clone, Deserialize)]
@@ -76,6 +76,7 @@ pub struct Entry {
     pub name: String,
     pub kind: &'static Kind,
     pub place: Place,
+    pub times: Times,
     /// Its section without the settings in `Place`.
     pub settings: Table,
 }
@@ -102,10 +103,27 @@ pub struct Place {
     pub card: bool,
     /// A heading over the module.
     pub title: Option<String>,
+    /// When it is on screen.
+    when: Option<When>,
 }
 
-pub const PLACE_KEYS: [&str; 9] = [
-    "x", "y", "size", "anchor", "layer", "font", "width", "card", "title",
+/// Always, unless it has one of these.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct When {
+    from: Option<String>,
+    to: Option<String>,
+    weekdays: Option<Vec<Weekday>>,
+}
+
+impl When {
+    fn times(self) -> Result<Times, String> {
+        Times::new(self.from.as_deref(), self.to.as_deref(), self.weekdays)
+    }
+}
+
+pub const PLACE_KEYS: [&str; 10] = [
+    "x", "y", "size", "anchor", "layer", "font", "width", "card", "title", "when",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
@@ -178,6 +196,7 @@ struct PageSettings {
     enabled: Vec<String>,
     from: Option<String>,
     to: Option<String>,
+    weekdays: Option<Vec<Weekday>>,
 }
 
 fn kind(name: &str) -> Option<&'static Kind> {
@@ -312,17 +331,17 @@ fn pages(mut section: Table, mistakes: &mut Vec<String>) -> (i64, Vec<Page>) {
 }
 
 fn read_page(name: &str, page: Table) -> Result<Page, String> {
-    let PageSettings { enabled, from, to } = section(page)?;
-    let hours = match (from, to) {
-        (None, None) => None,
-        (Some(from), Some(to)) => Some(Hours::new(&from, &to)?),
-        (Some(_), None) => return Err("from also needs to".into()),
-        (None, Some(_)) => return Err("to also needs from".into()),
-    };
+    let PageSettings {
+        enabled,
+        from,
+        to,
+        weekdays,
+    } = section(page)?;
+    let when = When { from, to, weekdays };
     Ok(Page {
         name: name.to_owned(),
         modules: enabled,
-        hours,
+        times: when.times()?,
     })
 }
 
@@ -485,12 +504,19 @@ fn read(text: &str, path: Option<&Path>) -> Result<Config, String> {
                 place.insert(key.into(), Value::Integer(1));
             }
         }
-        if let Some(place) = read_all(&name, place, wrong, section::<Place>) {
+        let read = |place| {
+            let place: Place = section(place)?;
+            let times = place.when.clone().unwrap_or_default().times();
+            let times = times.map_err(|e| format!("when: {e}"))?;
+            Ok((place, times))
+        };
+        if let Some((place, times)) = read_all(&name, place, wrong, read) {
             check_font(&name, &place.font, wrong);
             entries.push(Entry {
                 name,
                 kind,
                 place,
+                times,
                 settings,
             });
         }
@@ -925,18 +951,19 @@ mod tests {
         let config = check(&text, Path::new("mantel.toml")).unwrap();
         let names: Vec<_> = config.modules.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["news", "clock", "date.a"]);
-        let page = |name: &str, modules: &[&str], hours| Page {
+        let page = |name: &str, modules: &[&str], times| Page {
             name: name.into(),
             modules: modules.iter().map(|m| m.to_string()).collect(),
-            hours,
+            times,
         };
-        let evening = Hours::new("20:00", "08:00").ok();
+        let always = Times::default;
+        let evening = Times::new(Some("20:00"), Some("08:00"), None).unwrap();
         assert_eq!(
             config.pages,
             [
                 page("zoo", &["clock", "date.a"], evening),
-                page("art", &["clock"], None),
-                page("empty", &[], None),
+                page("art", &["clock"], always()),
+                page("empty", &[], always()),
             ]
         );
         assert_eq!(config.every_ms, 30_000);
@@ -1107,7 +1134,12 @@ mod tests {
                     known(&format!("[modules]\nenabled = []\n[{title}]\n'?' = 1"))
                 }
                 "pages" => known("[pages.a]\n'?' = 1"),
-                "Every module" => PLACE_KEYS.map(str::to_owned).to_vec(),
+                "Every module" => {
+                    let date = format!("[modules]\nenabled = ['date']\n[date]\n{PLACE}");
+                    let mut names = known(&format!("{date}when = {{ '?' = 1 }}"));
+                    names.extend(PLACE_KEYS.map(str::to_owned));
+                    names
+                }
                 name => {
                     let on = format!("[modules]\nenabled = ['{name}']\n[{name}]\n{PLACE}");
                     let mut names = known(&format!("{on}'?' = 1"));

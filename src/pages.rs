@@ -21,7 +21,7 @@ pub struct Pages {
 }
 
 fn is_open(page: &Page, now: &ZonedDateTime) -> bool {
-    page.hours.is_none_or(|hours| hours.contains(now))
+    page.times.contains(now)
 }
 
 /// The page after the current one that is in its hours, which can be the same one again.
@@ -113,9 +113,12 @@ impl Pages {
         let open = self.list.iter().filter(|page| is_open(page, now)).count();
         let every =
             (open > 1).then(|| next_change(now.timestamp().as_millisecond(), self.every_ms));
-        let hours = self.list.iter().filter_map(|page| page.hours);
-        let hours = hours.map(|hours| hours.next_change(now).as_millisecond() + OFFSET_MS);
-        let next = every.into_iter().chain(hours).min();
+        let times = self
+            .list
+            .iter()
+            .filter_map(|page| page.times.next_change(now));
+        let times = times.map(|at| at.as_millisecond() + OFFSET_MS);
+        let next = every.into_iter().chain(times).min();
         self.turns_at = self.held_until.filter(|_| self.is_held(now)).or(next);
         let turns_at = self
             .turns_at
@@ -153,13 +156,16 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hours::Hours;
+    use crate::hours::Times;
 
     fn page(name: &str, hours: Option<(&str, &str)>) -> Page {
         Page {
             name: name.into(),
             modules: vec!["clock".into(), format!("date.{name}")],
-            hours: hours.map(|(from, to)| Hours::new(from, to).unwrap()),
+            times: {
+                let (from, to) = hours.unzip();
+                Times::new(from, to, None).unwrap()
+            },
         }
     }
 

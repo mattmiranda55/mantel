@@ -1,9 +1,11 @@
 //! A part of the day, such as from 23:00 to 7:00, or from sunset to sunrise.
 
+use crate::modules::next_midnight;
 use crate::sun::{self, Place};
 use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
+use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hours {
@@ -71,6 +73,80 @@ impl Edge {
     }
 }
 
+/// When something is on screen. Always, unless it has hours or days.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Times {
+    hours: Option<Hours>,
+    /// Hours that go past midnight count for the day they start on.
+    weekdays: Option<Vec<Weekday>>,
+}
+
+impl Times {
+    pub fn new(
+        from: Option<&str>,
+        to: Option<&str>,
+        weekdays: Option<Vec<Weekday>>,
+    ) -> Result<Self, String> {
+        let hours = match (from, to) {
+            (None, None) => None,
+            (Some(from), Some(to)) => Some(Hours::new(from, to)?),
+            (Some(_), None) => return Err("from also needs to".into()),
+            (None, Some(_)) => return Err("to also needs from".into()),
+        };
+        if weekdays.as_ref().is_some_and(Vec::is_empty) {
+            return Err("weekdays is empty".into());
+        }
+        Ok(Self { hours, weekdays })
+    }
+
+    pub fn contains(&self, now: &ZonedDateTime) -> bool {
+        let since = match self.hours {
+            Some(hours) => hours.since(now),
+            None => Some(now.timestamp()),
+        };
+        since.is_some_and(|since| {
+            let day = since.to_zoned_datetime(now.time_zone().clone()).weekday();
+            let days = self.weekdays.as_ref();
+            days.is_none_or(|days| days.iter().any(|each| each.0 == day))
+        })
+    }
+
+    /// When that can next change, if it ever does.
+    pub fn next_change(&self, now: &ZonedDateTime) -> Option<Timestamp> {
+        match self.hours {
+            Some(hours) => Some(hours.next_change(now)),
+            None => self
+                .weekdays
+                .as_ref()
+                .map(|_| next_midnight(now).timestamp()),
+        }
+    }
+}
+
+/// A day of the week by its English name, such as "monday".
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(from = "DayName")]
+pub struct Weekday(jiff::civil::Weekday);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DayName {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl From<DayName> for Weekday {
+    fn from(name: DayName) -> Self {
+        let from_monday = name as i8 + 1;
+        Self(jiff::civil::Weekday::from_monday_one_offset(from_monday).expect("it is 1 to 7"))
+    }
+}
+
 impl Hours {
     /// Hours by the clock alone.
     pub fn new(from: &str, to: &str) -> Result<Self, String> {
@@ -96,10 +172,15 @@ impl Hours {
 
     /// Whether a time falls in them. `from` is in, `to` is not.
     pub fn contains(&self, now: &ZonedDateTime) -> bool {
+        self.since(now).is_some()
+    }
+
+    /// When they started, if a time falls in them.
+    fn since(&self, now: &ZonedDateTime) -> Option<Timestamp> {
         let at = now.timestamp();
         let last = |edge: Edge| edge.around(now).into_iter().filter(|e| *e <= at).max();
         // Hours that are skipped as the clocks go forward start and end at once, which counts as an end.
-        last(self.from) > last(self.to)
+        last(self.from).filter(|from| Some(*from) > last(self.to))
     }
 
     /// When they next start or end.
@@ -241,6 +322,38 @@ mod tests {
             let error = Hours::new(from, to).unwrap_err();
             assert!(error.contains(says), "{error}");
         }
+    }
+
+    #[test]
+    fn times_can_have_days() {
+        #[derive(Deserialize)]
+        struct Section {
+            weekdays: Vec<Weekday>,
+        }
+        let times = |hours: Option<(&str, &str)>, days: &str| {
+            let section: Section = toml::from_str(&format!("weekdays = {days}")).unwrap();
+            let (from, to) = hours.unzip();
+            Times::new(from, to, Some(section.weekdays)).unwrap()
+        };
+        // December 24, 2026 is a Thursday.
+        let days = times(None, "['thursday', 'saturday']");
+        let on = |times: &Times, now| times.contains(&at(now));
+        assert!(on(&days, "2026-12-24T00:00:00") && on(&days, "2026-12-24T23:59:59"));
+        assert!(!on(&days, "2026-12-25T00:00:00") && on(&days, "2026-12-26T12:00:00"));
+        let next = days.next_change(&at("2026-12-24T09:00:00"));
+        assert_eq!(next, Some(at("2026-12-25T00:00:00").timestamp()));
+
+        let late = times(Some(("22:00", "02:00")), "['thursday']");
+        assert!(on(&late, "2026-12-24T22:00:00") && on(&late, "2026-12-25T01:59:59"));
+        assert!(!on(&late, "2026-12-24T01:00:00") && !on(&late, "2026-12-25T22:00:00"));
+        assert!(!on(&late, "2026-12-24T12:00:00"));
+
+        let always = Times::new(None, None, None).unwrap();
+        assert!(on(&always, "2026-12-24T12:00:00"));
+        assert_eq!(always.next_change(&at("2026-12-24T12:00:00")), None);
+        assert!(Times::new(Some("08:00"), None, None).is_err());
+        assert!(Times::new(None, None, Some(Vec::new())).is_err());
+        assert!(toml::from_str::<Section>("weekdays = ['mon']").is_err());
     }
 
     fn dark(place: (f64, f64), zone: &str, now: &str) -> (bool, String) {

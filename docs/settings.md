@@ -69,6 +69,7 @@ Each page is a section `[pages.<name>]`:
 |---|---|---|
 | `enabled` | | The modules that are only on this page and others that list them. |
 | `from`, `to` | | Only shows the page between these times, on a 24-hour clock. Leave out both to show it all day. |
+| `weekdays` | | Only shows the page on these days, such as `["saturday", "sunday"]`. A night that `from` and `to` make counts for the day it starts on. |
 
 ## night
 
@@ -111,6 +112,14 @@ title = "TODAY"
 | `width` | | Its width, in pixels or as part of the screen's width. Without it, lists get a width that goes with their `size`, `news` takes 80% of the screen, and the others are as wide as what they show. |
 | `card` | `false` | Draws a box behind it. |
 | `title` | | A heading over it. |
+| `when` | | Only shows it at these times, such as `when = { from = "06:00", to = "11:00", weekdays = ["monday"] }`. |
+
+`when` can have:
+
+| Setting | Default | |
+|---|---|---|
+| `from`, `to` | | From when to when, on a 24-hour clock. Leave out both for the whole day. |
+| `weekdays` | | A list of days, `"monday"` to `"sunday"`. A night that `from` and `to` make counts for the day it starts on. |
 
 ## clock
 
@@ -505,6 +514,27 @@ y = "90%"
 size = "3%"
 texts = ["Water the plants", "Take out the recycling"]
 every = "24h"
+```
+
+With `when`, a text can greet you in the morning only, or remind you of something on the right day:
+
+```toml
+[modules]
+enabled = ["text.morning", "text.bins"]
+
+[text.morning]
+x = "50%"
+y = "80%"
+size = "4%"
+text = "Good morning"
+when = { from = "06:00", to = "11:00" }
+
+[text.bins]
+x = "50%"
+y = "80%"
+size = "4%"
+text = "The bins go out tonight"
+when = { from = "17:00", to = "23:00", weekdays = ["tuesday"] }
 ```
 
 | Setting | Default | |

@@ -44,6 +44,8 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   - Never poll a flip clock that is off the screen, because it captures its digits from there.
   - `images` returns true for `loads_ahead`, so it is drawn to nowhere and polled from five seconds before
     its page comes.
+- **Times:** `when = { from, to, weekdays }` in a module's section takes it off the screen at other times, as if it was on
+  another page. `Times` in `src/hours.rs` is that, and pages have the same settings.
 - **Orders:** `src/control.rs` takes those of `mantel page` and others on `$XDG_RUNTIME_DIR/mantel.sock`, never on the
   network. `obey` in `src/dashboard.rs` carries them out, but not while the clock flips.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with

@@ -307,6 +307,7 @@ how the features before them were done.
 - [x] 17.2 Wind, humidity and the UV index for `weather`
 - [x] 17.3 `hide` for `calendar`, and calendars from a file
 - [x] 17.4 `hide` and `summary` for `news`
+- [x] 17.5 `when` for every module: hours and days of the week, which also gives texts for the time of day
 
 ## The features
 
@@ -1042,6 +1043,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | Night, off | Set the night to start in two minutes and end in four | turn the monitor off and on, with the window still filling the screen |
 | Night, off | `mantel stop` while the monitor is off | turn the monitor on |
 | Night, off | Restart the Pi during the night | end with the monitor off |
+| Night, off | Turn on the desktop's screen blanking and leave mantel alone for 15 minutes | keep the monitor on |
 | Languages | Any layout in German | fit, with the Pi's fonts |
 | Control | `mantel page next` over SSH, just before a minute turns | turn the page without spoiling the flip |
 | Control | `mantel screen off`, then `mantel say "Test"` | turn the monitor on, show the text, and turn it off again |

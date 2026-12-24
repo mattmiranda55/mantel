@@ -244,7 +244,7 @@ pub fn calm(ms: i64) -> i64 {
 }
 
 /// When the next day starts.
-fn next_midnight(now: &ZonedDateTime) -> ZonedDateTime {
+pub fn next_midnight(now: &ZonedDateTime) -> ZonedDateTime {
     let day = now.tomorrow().and_then(|day| day.start_of_day());
     day.expect("there is a tomorrow")
 }
