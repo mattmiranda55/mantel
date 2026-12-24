@@ -280,8 +280,8 @@ impl Team {
         })
     }
 
-    /// The game to show, if there is one near enough.
-    pub fn fetch(&mut self) -> Result<Option<Game>, String> {
+    /// The game to show, if there is one near enough. `name` is the section to name in messages.
+    pub fn fetch(&mut self, name: &str) -> Result<Option<Game>, String> {
         let now = Timestamp::now();
         let old = |(at, _): &(Instant, _)| at.elapsed() >= SCHEDULE_FOR;
         if self.schedule.as_ref().is_none_or(old) {
@@ -302,7 +302,7 @@ impl Team {
             };
             match self.logo(link) {
                 Ok(logo) => side.logo = Some(logo),
-                Err(e) => eprintln!("mantel: [sports] no logo for {}: {e}", side.name),
+                Err(e) => eprintln!("mantel: [{name}] no logo for {}: {e}", side.name),
             }
         }
         Ok(Some(game))

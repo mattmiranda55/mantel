@@ -118,11 +118,11 @@ impl RawPeriod {
         })
     }
 
-    fn read(self) -> Result<Period, jiff::Error> {
+    fn read(self, name: &str) -> Result<Period, jiff::Error> {
         let local: DateTime = self.start_time.parse()?;
         let sky = self.icon.as_deref().and_then(Sky::from_icon);
         if sky.is_none() {
-            eprintln!("mantel: [weather] there is no picture for {:?}", self.icon);
+            eprintln!("mantel: [{name}] there is no picture for {:?}", self.icon);
         }
         let feels_like = self.feels_like();
         Ok(Period {
@@ -142,10 +142,10 @@ impl RawPeriod {
     }
 }
 
-fn periods(reply: Reply<Periods>) -> Result<Vec<Period>, String> {
+fn periods(name: &str, reply: Reply<Periods>) -> Result<Vec<Period>, String> {
     let periods = reply.properties.periods.into_iter();
     periods
-        .map(RawPeriod::read)
+        .map(|period| period.read(name))
         .collect::<Result<_, _>>()
         .map_err(|e| format!("weather.gov sent a time that makes no sense: {e}"))
 }
@@ -163,22 +163,23 @@ impl Source {
         }
     }
 
-    pub fn fetch(&self) -> Result<Forecast, String> {
+    /// `name` is the section to name in messages.
+    pub fn fetch(&self, name: &str) -> Result<Forecast, String> {
         let link = format!("https://api.weather.gov/points/{}", self.place);
-        let point: Reply<Point> = self.get(&link)?;
+        let point: Reply<Point> = self.get(name, &link)?;
         let zone = TimeZone::get(&point.properties.time_zone)
             .map_err(|e| format!("weather.gov sent a time zone that isn't known here: {e}"))?;
         let with_units = |link: &str| format!("{link}?units={}", self.units);
-        let hours = self.get(&with_units(&point.properties.forecast_hourly))?;
-        let halves = self.get(&with_units(&point.properties.forecast))?;
+        let hours = self.get(name, &with_units(&point.properties.forecast_hourly))?;
+        let halves = self.get(name, &with_units(&point.properties.forecast))?;
         Ok(Forecast {
             zone,
-            hours: periods(hours)?,
-            halves: periods(halves)?,
+            hours: periods(name, hours)?,
+            halves: periods(name, halves)?,
         })
     }
 
-    fn get<T: DeserializeOwned>(&self, link: &str) -> Result<T, String> {
+    fn get<T: DeserializeOwned>(&self, name: &str, link: &str) -> Result<T, String> {
         let text = self
             .agent
             .get(link)
@@ -186,9 +187,10 @@ impl Source {
             .and_then(|mut reply| reply.body_mut().read_to_string())
             .map_err(|e| match e {
                 ureq::Error::StatusCode(404) => {
-                    "weather.gov has no forecast for this place, because it only covers the United \
-                     States. Set source = \"open-meteo\" under [weather]"
-                        .into()
+                    format!(
+                        "weather.gov has no forecast for this place, because it only covers the \
+                         United States. Set source = \"open-meteo\" under [{name}]"
+                    )
                 }
                 e => format!("cannot get the forecast from weather.gov: {e}"),
             })?;
@@ -212,7 +214,7 @@ mod tests {
 
     fn read(list: &[String]) -> Vec<Period> {
         let text = format!(r#"{{"properties": {{"periods": [{}]}}}}"#, list.join(","));
-        periods(serde_json::from_str(&text).unwrap()).unwrap()
+        periods("weather", serde_json::from_str(&text).unwrap()).unwrap()
     }
 
     /// From one in the morning on Thursday the 24th, when there is an extra half night.

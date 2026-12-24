@@ -180,7 +180,7 @@ fn half(
     }))
 }
 
-fn read(text: &str) -> Result<Forecast, String> {
+fn read(name: &str, text: &str) -> Result<Forecast, String> {
     let reply: Reply = serde_json::from_str(text)
         .map_err(|e| format!("Open-Meteo sent something that makes no sense: {e}"))?;
     let zone = TimeZone::get(&reply.timezone)
@@ -190,7 +190,7 @@ fn read(text: &str) -> Result<Forecast, String> {
     let codes = moments.iter().chain([&reply.current]);
     let codes: BTreeSet<_> = codes.map(|moment| moment.weather_code).collect();
     for code in codes.into_iter().filter(|code| sky(*code).is_none()) {
-        eprintln!("mantel: [weather] there is no picture for weather code {code}");
+        eprintln!("mantel: [{name}] there is no picture for weather code {code}");
     }
     forecast(reply.current, &moments, zone)
         .map_err(|e| format!("Open-Meteo sent a time that makes no sense: {e}"))
@@ -235,12 +235,13 @@ impl Source {
         }
     }
 
-    pub fn fetch(&self) -> Result<Forecast, String> {
+    /// `name` is the section to name in messages.
+    pub fn fetch(&self, name: &str) -> Result<Forecast, String> {
         let reply = self.agent.get(&self.link).call();
         let text = reply
             .and_then(|mut reply| reply.body_mut().read_to_string())
             .map_err(|e| format!("cannot get the forecast from Open-Meteo: {e}"))?;
-        read(&text)
+        read(name, &text)
     }
 }
 
@@ -268,7 +269,7 @@ mod tests {
             list(&|i| hours[i].1.to_string()),
             list(&|i| u8::from((6..18).contains(&(i % 24))).to_string()),
         );
-        read(&text).unwrap()
+        read("weather", &text).unwrap()
     }
 
     fn at(time: &str) -> Timestamp {
@@ -385,9 +386,9 @@ mod tests {
                 "weather_code": 0, "is_day": 1},
             "hourly": {"time": [0, 3600], "temperature_2m": [1, 2], "apparent_temperature": [1],
                 "weather_code": [0, 0], "is_day": [1, 1]}}"#;
-        assert!(read(text).unwrap_err().contains("missing"));
-        assert!(read(&text.replace("[1]", "[1, null]")).is_err());
-        assert!(read(&text.replace("Asia/Tokyo", "Mars/Base")).is_err());
+        assert!(read("weather", text).unwrap_err().contains("missing"));
+        assert!(read("weather", &text.replace("[1]", "[1, null]")).is_err());
+        assert!(read("weather", &text.replace("Asia/Tokyo", "Mars/Base")).is_err());
     }
 
     #[test]

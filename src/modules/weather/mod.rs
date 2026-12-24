@@ -79,7 +79,7 @@ enum Source {
     OpenMeteo,
 }
 
-type Get = Box<dyn Fn() -> Result<Forecast, String> + Send>;
+type Get = Box<dyn Fn(&str) -> Result<Forecast, String> + Send>;
 
 struct Weather {
     get: Option<Get>,
@@ -111,11 +111,14 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let (get, credit): (Get, _) = match s.source {
         Source::WeatherGov => {
             let source = weather_gov::Source::new(s.latitude, s.longitude, s.units);
-            (Box::new(move || source.fetch()), None)
+            (Box::new(move |name| source.fetch(name)), None)
         }
         Source::OpenMeteo => {
             let source = open_meteo::Source::new(s.latitude, s.longitude, s.units);
-            (Box::new(move || source.fetch()), Some("Open-Meteo.com"))
+            (
+                Box::new(move |name| source.fetch(name)),
+                Some("Open-Meteo.com"),
+            )
         }
     };
     Ok(Box::new(Weather {
@@ -137,7 +140,8 @@ impl Module for Weather {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let fetch = self.fetch.get_or_insert_with(|| {
             let get = self.get.take().expect("this only starts once");
-            Fetch::start(cx.name, cx.waker, EVERY, move |_| get())
+            let name = cx.name.to_owned();
+            Fetch::start(cx.name, cx.waker, EVERY, move |_| get(&name))
         });
         self.icons.get_or_insert_with(|| Icons::new(cx.waker));
 

@@ -48,8 +48,9 @@ impl Source {
         }
     }
 
-    pub fn fetch(&self) -> Result<Vec<Event>, String> {
-        let name = host(&self.link);
+    /// `name` is the section to name in messages.
+    pub fn fetch(&self, name: &str) -> Result<Vec<Event>, String> {
+        let host = host(&self.link);
         let text = self
             .agent
             .get(&self.link)
@@ -58,23 +59,24 @@ impl Source {
                 let body = reply.body_mut().with_config().limit(50 << 20);
                 body.read_to_vec()
             })
-            .map_err(|e| format!("cannot get the calendar from {name}: {e}"))?;
+            .map_err(|e| format!("cannot get the calendar from {host}: {e}"))?;
         events(
+            name,
             &String::from_utf8_lossy(&text),
             &ZonedDateTime::now(),
             self.days,
         )
-        .map_err(|e| format!("{name}: {e}"))
+        .map_err(|e| format!("{host}: {e}"))
     }
 }
 
 /// The events that aren't over at `now`, up to `days` later, soonest first.
-fn events(text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<Event>, String> {
+fn events(name: &str, text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<Event>, String> {
     let zone = now.time_zone();
-    let name = zone.iana_name().ok_or("this machine has no time zone")?;
-    let default: Tz = name
+    let zone_name = zone.iana_name().ok_or("this machine has no time zone")?;
+    let default: Tz = zone_name
         .parse()
-        .map_err(|()| format!("calendars don't know the time zone {name}"))?;
+        .map_err(|()| format!("calendars don't know the time zone {zone_name}"))?;
     let until = now
         .checked_add(days.days())
         .map_err(|e| format!("days is too high: {e}"))?;
@@ -87,7 +89,7 @@ fn events(text: &str, now: &ZonedDateTime, days: i64) -> Result<Vec<Event>, Stri
             Entry::ICalendar(mut calendar) => {
                 found = true;
                 prepare(&mut calendar, default, until.date())?;
-                read(&calendar, default, zone, &mut events)?;
+                read(name, &calendar, default, zone, &mut events)?;
             }
             Entry::Eof => break,
             _ => {}
@@ -187,6 +189,7 @@ fn first<'a>(part: &'a ICalendarComponent, name: &ICalendarProperty) -> Option<&
 }
 
 fn read(
+    name: &str,
     calendar: &ICalendar,
     default: Tz,
     zone: &TimeZone,
@@ -197,7 +200,7 @@ fn read(
         return Err("an event repeats too often".into());
     }
     for bad in &expanded.errors {
-        eprintln!("mantel: [calendar] left out an event: {}", bad.error);
+        eprintln!("mantel: [{name}] left out an event: {}", bad.error);
     }
     for event in expanded.events {
         let part = &calendar.components[event.comp_id as usize];
@@ -251,7 +254,7 @@ mod tests {
     fn show(parts: &str, now: &str, days: i64) -> Vec<String> {
         let text = format!("BEGIN:VCALENDAR\nVERSION:2.0\n{parts}\nEND:VCALENDAR\n");
         let now: ZonedDateTime = format!("{now}[America/New_York]").parse().unwrap();
-        let events = events(&text.replace('\n', "\r\n"), &now, days).unwrap();
+        let events = events("calendar", &text.replace('\n', "\r\n"), &now, days).unwrap();
         let events = events.iter().map(|e| {
             let start = e.start.to_zoned_datetime(now.time_zone().clone());
             let format = if e.all_day { "%m-%d" } else { "%m-%d %H:%M" };
@@ -391,7 +394,7 @@ mod tests {
     #[test]
     fn a_web_page_is_not_a_calendar() {
         let now = "2026-12-24T08:00:00[America/New_York]".parse().unwrap();
-        let error = events("<html>Sign in</html>", &now, 5).unwrap_err();
+        let error = events("calendar", "<html>Sign in</html>", &now, 5).unwrap_err();
         assert!(error.contains("not a calendar"));
     }
 }

@@ -28,8 +28,9 @@ impl Feeds {
         }
     }
 
-    /// Fails only if no feed works. A feed that doesn't is logged.
-    pub fn fetch(&self) -> Result<Vec<Headline>, String> {
+    /// Fails only if no feed works. A feed that doesn't is logged with the `name` of the
+    /// section.
+    pub fn fetch(&self, name: &str) -> Result<Vec<Headline>, String> {
         let mut headlines = Vec::new();
         let mut problems = Vec::new();
         for link in &self.links {
@@ -43,7 +44,7 @@ impl Feeds {
             return Err(problems.join(", "));
         }
         for problem in problems {
-            eprintln!("mantel: [news] {problem}");
+            eprintln!("mantel: [{name}] {problem}");
         }
         if headlines.is_empty() {
             return Err("there are no headlines in the feeds".into());

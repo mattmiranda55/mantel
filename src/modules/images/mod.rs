@@ -176,11 +176,12 @@ fn copy(bucket: &Bucket, first: bool, show: &dyn Fn(Vec<Found>)) -> Result<Vec<F
 /// Lists the pictures there are now. `had` is whether the last list had any, which have to go when
 /// the folder does.
 fn look(
+    name: &str,
     folder: &mut Folder,
     had: &mut bool,
     show: &dyn Fn(Vec<Found>),
 ) -> Result<Vec<Found>, String> {
-    let files = folder.pictures();
+    let files = folder.pictures(name);
     if std::mem::replace(had, files.is_ok()) && files.is_err() {
         show(Vec::new());
     }
@@ -230,7 +231,7 @@ impl Images {
     }
 
     /// Changes the picture when it is time, or when it is gone, and the next one is ready.
-    fn step(&mut self, now_ms: i64) -> bool {
+    fn step(&mut self, name: &str, now_ms: i64) -> bool {
         let Some(size) = self.wanted.get() else {
             return false;
         };
@@ -255,12 +256,12 @@ impl Images {
         };
         if let Some(e) = next.image.error() {
             eprintln!(
-                "mantel: [images] cannot show {}: {e}",
+                "mantel: [{name}] cannot show {}: {e}",
                 next.file.path.display()
             );
             self.bad.insert(next.file.clone());
             self.next = None;
-            self.step(now_ms);
+            self.step(name, now_ms);
             return true;
         }
         let due = !stays || resized || now_ms >= self.changes_at;
@@ -295,9 +296,9 @@ impl Module for Images {
                     })
                 }
                 Source::Folder(mut folder) => {
-                    let mut had = false;
+                    let (name, mut had) = (cx.name.to_owned(), false);
                     Fetch::start(cx.name, cx.waker, FOLDER_EVERY, move |show| {
-                        look(&mut folder, &mut had, show)
+                        look(&name, &mut folder, &mut had, show)
                     })
                 }
             }
@@ -307,7 +308,7 @@ impl Module for Images {
             self.catch_up();
         }
         let now_ms = cx.now.timestamp().as_millisecond();
-        let stepped = self.step(now_ms);
+        let stepped = self.step(cx.name, now_ms);
         Update {
             changed: heard || stepped,
             // A picture that is late, or a new list, wakes the app itself.
@@ -387,10 +388,13 @@ mod tests {
             assert!(files.is_empty());
             shown.set(shown.get() + 1);
         };
-        assert_eq!(look(&mut folder, &mut had, &show).unwrap().len(), 1);
+        assert_eq!(
+            look("images", &mut folder, &mut had, &show).unwrap().len(),
+            1
+        );
         std::fs::remove_dir_all(root).unwrap();
-        assert!(look(&mut folder, &mut had, &show).is_err());
-        assert!(look(&mut folder, &mut had, &show).is_err());
+        assert!(look("images", &mut folder, &mut had, &show).is_err());
+        assert!(look("images", &mut folder, &mut had, &show).is_err());
         assert_eq!(shown.get(), 1);
     }
 }

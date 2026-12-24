@@ -115,7 +115,8 @@ impl Module for Sports {
         for shown in &mut self.teams {
             let fetch = shown.fetch.get_or_insert_with(|| {
                 let mut team = shown.team.take().expect("this only starts once");
-                Fetch::start(cx.name, cx.waker, EVERY, move |_| team.fetch())
+                let name = cx.name.to_owned();
+                Fetch::start(cx.name, cx.waker, EVERY, move |_| team.fetch(&name))
             });
             heard |= fetch.listen();
         }

@@ -119,7 +119,8 @@ impl Module for News {
     fn poll(&mut self, cx: &mut Poll) -> Update {
         let fetch = self.fetch.get_or_insert_with(|| {
             let feeds = self.feeds.take().expect("this only starts once");
-            Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| feeds.fetch())
+            let name = cx.name.to_owned();
+            Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| feeds.fetch(&name))
         });
         let heard = fetch.listen();
         let now_ms = cx.now.timestamp().as_millisecond();

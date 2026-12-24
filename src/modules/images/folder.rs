@@ -56,8 +56,8 @@ impl Folder {
         })
     }
 
-    /// The pictures there are now, in order of path.
-    pub fn pictures(&mut self) -> Result<Vec<Found>, String> {
+    /// The pictures there are now, in order of path. `name` is the section to name in messages.
+    pub fn pictures(&mut self, name: &str) -> Result<Vec<Found>, String> {
         let cannot = |e: io::Error| match e.kind() {
             io::ErrorKind::NotFound => format!("there is no folder {}", self.path.display()),
             _ => format!("cannot read {}: {e}", self.path.display()),
@@ -78,12 +78,12 @@ impl Folder {
                     }
                     Ok(Entry::Picture(found)) => pictures.push(found),
                     Ok(Entry::Other) => {}
-                    Err(e) => self.skip(&mut skipped, path, &e),
+                    Err(e) => self.skip(name, &mut skipped, path, &e),
                 }
             }
             let Some(folder) = folders.pop() else { break };
             entries = list(&folder).unwrap_or_else(|e| {
-                self.skip(&mut skipped, folder, &e);
+                self.skip(name, &mut skipped, folder, &e);
                 Vec::new()
             });
         }
@@ -99,9 +99,9 @@ impl Folder {
         Ok(pictures)
     }
 
-    fn skip(&self, skipped: &mut HashSet<PathBuf>, path: PathBuf, why: &io::Error) {
+    fn skip(&self, name: &str, skipped: &mut HashSet<PathBuf>, path: PathBuf, why: &io::Error) {
         if !self.skipped.contains(&path) {
-            eprintln!("mantel: [images] skipping {}: {why}", path.display());
+            eprintln!("mantel: [{name}] skipping {}: {why}", path.display());
         }
         skipped.insert(path);
     }
@@ -155,7 +155,12 @@ mod tests {
             let path = found.path.strip_prefix(&root).unwrap();
             path.to_str().unwrap().to_owned()
         };
-        folder.pictures().unwrap().iter().map(name).collect()
+        folder
+            .pictures("images")
+            .unwrap()
+            .iter()
+            .map(name)
+            .collect()
     }
 
     #[test]
@@ -189,20 +194,30 @@ mod tests {
     fn the_list_follows_the_folder() {
         let root = temporary("follow");
         let mut folder = Folder::new(root.join("usb").to_str().unwrap()).unwrap();
-        assert!(folder.pictures().unwrap_err().contains("no folder"));
+        assert!(folder.pictures("images").unwrap_err().contains("no folder"));
         fs::create_dir(root.join("usb")).unwrap();
-        assert!(folder.pictures().unwrap_err().contains("no pictures"));
+        assert!(
+            folder
+                .pictures("images")
+                .unwrap_err()
+                .contains("no pictures")
+        );
 
         fs::write(root.join("usb/a.jpg"), "a").unwrap();
-        let before = folder.pictures().unwrap();
-        assert_eq!(before, folder.pictures().unwrap());
+        let before = folder.pictures("images").unwrap();
+        assert_eq!(before, folder.pictures("images").unwrap());
         fs::write(root.join("usb/a.jpg"), "longer").unwrap();
-        let after = folder.pictures().unwrap();
+        let after = folder.pictures("images").unwrap();
         assert_eq!(before[0].path, after[0].path);
         assert_ne!(before, after);
 
         fs::remove_file(root.join("usb/a.jpg")).unwrap();
-        assert!(folder.pictures().unwrap_err().contains("no pictures"));
+        assert!(
+            folder
+                .pictures("images")
+                .unwrap_err()
+                .contains("no pictures")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

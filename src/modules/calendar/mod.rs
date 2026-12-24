@@ -169,7 +169,8 @@ impl Module for Events {
         for calendar in &mut self.calendars {
             let fetch = calendar.fetch.get_or_insert_with(|| {
                 let source = calendar.source.take().expect("this only starts once");
-                Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| source.fetch())
+                let name = cx.name.to_owned();
+                Fetch::start(cx.name, cx.waker, LOOK_AGAIN, move |_| source.fetch(&name))
             });
             heard |= fetch.listen();
         }
