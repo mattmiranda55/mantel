@@ -9,7 +9,8 @@ times like `"30s"`, `"5m"` or `"2h"`.
 **The dashboard:** [modules](#modules) · [screen](#screen) · [pages](#pages) · [night](#night) ·
 [every module](#every-module)
 
-**Modules:** [clock](#clock) · [flip-clock](#flip-clock) · [date](#date) · [weather](#weather) · [air](#air) ·
+**Modules:** [clock](#clock) · [flip-clock](#flip-clock) ·
+[analog-clock](#analog-clock) · [date](#date) · [weather](#weather) · [air](#air) ·
 [sun](#sun) · [news](#news) · [calendar](#calendar) · [sports](#sports) · [images](#images) · [countdown](#countdown) ·
 [todo](#todo) · [home-assistant](#home-assistant) · [text](#text) · [qr](#qr) · [system](#system) · [script](#script)
 
@@ -155,6 +156,24 @@ hours = 24
 | `hours` | `12` | `12` or `24`. |
 | `seconds` | `false` | Shows the seconds. |
 | `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
+
+## analog-clock
+
+A clock with hands. `size` is its width and its height.
+
+```toml
+[analog-clock]
+x = "50%"
+y = "44%"
+size = "50%"
+```
+
+| Setting | Default | |
+|---|---|---|
+| `numbers` | `true` | The numbers 1 to 12. |
+| `face` | | The color of the dial, like `"#1c1c1e"`. Without it there is only the background. |
+| `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
+| `color` | `"#ffffff"` | |
 
 ## date
 

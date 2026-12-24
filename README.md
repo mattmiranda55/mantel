@@ -3,7 +3,7 @@
 A customizable always-on dashboard for the Raspberry Pi and other Linux machines, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
+It is in beta. The modules are three clocks, the date, weather, news headlines, calendars, sports
 scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text the
 Pi's own temperature and memory, and the output of your own scripts.
 
@@ -197,7 +197,7 @@ long as the message shows.
 Each needs `x`, `y` and `size`, which these examples leave out. [All settings](docs/settings.md) has the rest, with what
 each one does and its default.
 
-**Clocks and the date.** `flip-clock` has split flaps that turn as the time changes.
+**Clocks and the date.** `flip-clock` has split flaps that turn as the time changes, and `analog-clock` has hands.
 
 ```toml
 [clock]

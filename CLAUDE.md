@@ -5,7 +5,7 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
+far are `clock`, `flip-clock`, `analog-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
 `countdown`, `todo`, `home-assistant`, `air`, `sun`, `text`, `qr`, `system` and `script`.
 
 ## Why it exists

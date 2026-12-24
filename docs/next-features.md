@@ -308,6 +308,7 @@ how the features before them were done.
 - [x] 17.3 `hide` for `calendar`, and calendars from a file
 - [x] 17.4 `hide` and `summary` for `news`
 - [x] 17.5 `when` for every module: hours and days of the week, which also gives texts for the time of day
+- [x] 17.6 `analog-clock`, a clock with hands
 
 ## The features
 
@@ -1048,6 +1049,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | Control | `mantel page next` over SSH, just before a minute turns | turn the page without spoiling the flip |
 | Control | `mantel screen off`, then `mantel say "Test"` | turn the monitor on, show the text, and turn it off again |
 | Control | `mantel say --for 3m "Test"` over a `flip-clock` | flip at 60 fps behind the text |
+| `analog-clock` | Put it beside `flip-clock` and watch two flips | move two seconds after the flip, which stays at 60 fps |
 | `qr` | Scan the WiFi code from the monitor with a phone | join the network |
 | Calendar | The month on a page with `flip-clock` | flip at 60 fps |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |

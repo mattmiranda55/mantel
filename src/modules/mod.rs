@@ -3,6 +3,7 @@
 //! To add one, make its folder, export a `KIND` from it and list that in `KINDS`.
 
 pub mod air;
+pub mod analog_clock;
 pub mod calendar;
 pub mod clock;
 pub mod countdown;
@@ -37,6 +38,7 @@ use toml::Table;
 pub const KINDS: &[Kind] = &[
     clock::KIND,
     flip_clock::KIND,
+    analog_clock::KIND,
     date::KIND,
     weather::KIND,
     news::KIND,
