@@ -4,7 +4,7 @@ A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures and the output of your own scripts.
+scores, pictures, Home Assistant and the output of your own scripts.
 
 ## Install
 
@@ -303,6 +303,34 @@ color = "#ffffff"
 This shows what a command prints. It runs with `sh` in your home folder, so pipes and `~` work. If it
 fails, the screen shows the exit code and the last line of its error output. Programs that it leaves in the
 background are stopped when it ends. `mantel config export` hides the command.
+
+### Home Assistant
+
+```toml
+[home-assistant]
+x = "3%"
+y = "50%"
+size = "2.4%"             # the height of the letters
+anchor = "left"
+width = "30%"
+link = "http://homeassistant.local:8123"
+token = "..."             # a long-lived access token
+every = "30s"             # "5s" or more
+color = "#ffffff"
+entities = [
+  { id = "sensor.living_room_temperature", name = "Living room" },
+  { id = "binary_sensor.front_door", name = "Front door" },
+  { id = "light.kitchen" },
+]
+```
+
+This shows the state of the things you list and changes nothing in your home. Without a `name` they are
+called what Home Assistant calls them. The states fade if it can't be reached for five times `every`.
+
+To make a token, click your name in Home Assistant, open Security, and create one under Long-lived access
+tokens. It can do everything that you can, so it is safer to add a separate user for mantel and make it
+there. With an `http://` link it crosses your home network unencrypted. `mantel config export` hides the
+link, the token and the entities.
 
 ## Changes and mistakes
 

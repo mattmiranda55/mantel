@@ -244,9 +244,9 @@ how the features before them were done.
 - [x] 3.3 Turn the monitor off and on
 
 **4. Home Assistant**
-- [ ] 4.1 Read entities (`home_assistant/api.rs`)
-- [ ] 4.2 The module
-- [ ] 4.3 README
+- [x] 4.1 Read entities (`home_assistant/api.rs`)
+- [x] 4.2 The module
+- [x] 4.3 README
 
 **5. Small modules**
 - [ ] 5.1 `countdown`

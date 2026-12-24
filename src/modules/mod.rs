@@ -7,6 +7,7 @@ pub mod clock;
 pub mod date;
 mod fetch;
 pub mod flip_clock;
+pub mod home_assistant;
 pub mod images;
 pub mod news;
 pub mod script;
@@ -29,6 +30,7 @@ pub const KINDS: &[Kind] = &[
     sports::KIND,
     images::KIND,
     script::KIND,
+    home_assistant::KIND,
 ];
 
 pub struct Kind {

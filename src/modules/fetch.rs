@@ -116,9 +116,39 @@ fn made_up(server: &str, link: &Uri) -> Uri {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
     use std::sync::Arc;
+
+    /// Runs a small web server until the test ends, and returns its link. `answer` gets the first line
+    /// and the headers of a request, and returns a status and a text.
+    pub fn serve<T: AsRef<str>>(
+        mut answer: impl FnMut(&str) -> (u16, T) + Send + 'static,
+    ) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let link = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let head: Vec<_> = lines
+                    .map(Result::unwrap)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                let (status, body) = answer(&head.join("\n"));
+                let body = body.as_ref();
+                write!(
+                    stream,
+                    "HTTP/1.1 {status} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        link
+    }
 
     #[test]
     fn hosts_leave_out_anything_private() {

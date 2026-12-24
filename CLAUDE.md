@@ -5,8 +5,8 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`
-and `script`.
+far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports`, `images`,
+`home-assistant` and `script`.
 
 ## Why it exists
 
@@ -116,6 +116,7 @@ location in them. Mask those before printing anything from there.
   number, not their letters.
 - `calcard` expands repeating events. `prepare` in `calendar/ics.rs` works around four faults in it, so
   rerun those tests when bumping it.
+- `home-assistant` only reads. Neither its token nor its link may show up in a message.
 - Team logos are trademarked, so they are downloaded to `~/.cache/mantel/logos`. Don't commit them.
 - iCloud sends some calendars gzipped without being asked, so `ureq` needs its `gzip` feature.
 

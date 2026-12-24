@@ -184,35 +184,12 @@ pub fn copied(folder: &Path) -> Result<Vec<Found>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
+    use crate::modules::fetch::tests::serve;
     use std::sync::{Arc, Mutex};
 
     type Files = Arc<Mutex<Vec<(&'static str, &'static str)>>>;
 
-    /// A bucket that sends one key a page and refuses requests that aren't signed.
-    fn serve(files: Files) -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let link = format!("http://{}/photos", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
-                let request = lines.next().unwrap().unwrap();
-                while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
-                let files = files.lock().unwrap().clone();
-                let (status, body) = answer(&request, &files);
-                write!(
-                    stream,
-                    "HTTP/1.1 {status} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .unwrap();
-            }
-        });
-        link
-    }
-
+    /// Sends one key a page and refuses requests that aren't signed.
     fn answer(request: &str, files: &[(&str, &str)]) -> (u16, String) {
         let target = request.split(' ').nth(1).unwrap();
         let (path, query) = target.split_once('?').unwrap();
@@ -264,7 +241,9 @@ mod tests {
             ("trip/a one.png", "a"),
             ("trip/notes.txt", "no"),
         ]));
-        let link = serve(files.clone());
+        let served = files.clone();
+        let link = serve(move |request| answer(request, &served.lock().unwrap()));
+        let link = format!("{link}/photos");
         let bucket = Bucket::new(&link, "auto", "/trip/", "id", "secret").unwrap();
         let cache = std::env::temp_dir().join(format!("mantel-bucket-{}", std::process::id()));
         let folder = bucket.copies(&cache);
