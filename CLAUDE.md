@@ -40,6 +40,9 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   - Never poll a flip clock that is off the screen, because it captures its digits from there.
   - `images` returns true for `loads_ahead`, so it is drawn to nowhere and polled from five seconds before
     its page comes.
+- **Night:** `src/night.rs` says how bright the screen is, and `src/power.rs` turns the monitor off with
+  `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
+  Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.
 - **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
   There is no site yet, so the README links to the script on GitHub.

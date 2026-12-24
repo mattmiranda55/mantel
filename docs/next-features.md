@@ -241,7 +241,7 @@ how the features before them were done.
 **3. Night**
 - [x] 3.1 Read `[night]` from the config
 - [x] 3.2 Dim
-- [ ] 3.3 Turn the monitor off and on
+- [x] 3.3 Turn the monitor off and on
 
 **4. Home Assistant**
 - [ ] 4.1 Read entities (`home_assistant/api.rs`)

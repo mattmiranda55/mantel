@@ -4,6 +4,7 @@ use crate::config::{self, Anchor, Config, Entry, Screen};
 use crate::modules::{Look, Module, Poll, Wake};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
+use crate::power::{self, Power};
 use crate::stats::{Flip, Meter, Sampler, Usage};
 use jiff::ZonedDateTime;
 use rune::{
@@ -44,6 +45,10 @@ struct State {
     modules: Vec<Shown>,
     pages: Pages,
     night: Watch,
+    /// Only where there is a monitor to turn off, and once the config asks for it.
+    power: Option<Power>,
+    /// Whether nothing is shown, because the night turns the monitor off.
+    dark: bool,
     /// Loaded font families by the name that the config gives them.
     fonts: HashMap<String, Family>,
     /// Why the config on disk is not the one on screen.
@@ -163,6 +168,16 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
     let now = ZonedDateTime::now();
     s.pages.load(config.pages, config.every_ms, &now);
     s.night.load(config.night, &now);
+    let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
+    let failed = |power: &Power| power.problem.is_some();
+    if turns_off
+        && cfg!(target_os = "linux")
+        && !rune::is_headless()
+        && s.power.as_ref().is_none_or(failed)
+    {
+        let waker = s.waker.clone().expect("setup runs before the first poll");
+        s.power = Some(Power::new(power::PROGRAM, waker));
+    }
     s.screen = config.screen;
     Ok(())
 }
@@ -182,18 +197,28 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let turned = s.pages.turn_if_due(&now);
     changed |= turned;
     changed |= s.night.look_if_due(&now);
+    let was_dark = s.dark;
+    s.dark = s.night.light == Light::Off;
+    if let Some(power) = &mut s.power {
+        power.set(!s.dark);
+        changed |= power.listen();
+        s.dark &= power.problem.is_none();
+    }
+    let relit = s.dark != was_dark;
+    changed |= relit;
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
     let now_ms = now.timestamp().as_millisecond();
-    let mut wake = (loaded || turned).then_some(Wake::At(now_ms + SETTLE_MS));
+    let mut wake = (loaded || turned || relit).then_some(Wake::At(now_ms + SETTLE_MS));
     let mut wake_by = |new: Wake| wake = Some(wake.map_or(new, |soonest: Wake| soonest.min(new)));
-    for at in s.pages.turns_at.into_iter().chain(s.night.changes_at) {
+    let turns_at = s.pages.turns_at.filter(|_| !s.dark);
+    for at in turns_at.into_iter().chain(s.night.changes_at) {
         wake_by(Wake::At(at));
     }
     for shown in &mut s.modules {
-        let on = s.pages.shows(&shown.entry.name);
+        let on = !s.dark && s.pages.shows(&shown.entry.name);
         let was_on = shown.on.replace(on);
         let comes_at = s.pages.comes_at(&shown.entry.name);
-        let load_at = comes_at.filter(|_| shown.module.loads_ahead());
+        let load_at = comes_at.filter(|_| !s.dark && shown.module.loads_ahead());
         let ahead = load_at.is_some_and(|at| at - AHEAD_MS <= now_ms);
         if ahead {
             if let Some(window) = s.window.get() {
@@ -240,7 +265,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         None => {}
     }
-    changed
+    // While the monitor is off, a window can wait forever for its next frame.
+    let off = s.dark && was_dark && s.power.is_some();
+    changed && !off
 }
 
 impl Stats {
@@ -279,13 +306,21 @@ fn describe(flip: Option<Flip>, usage: Usage) -> String {
     )
 }
 
-fn on_key(_: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    match &key.key {
-        Key::Escape => tx.quit(),
-        Key::Text(t) if t == "q" => tx.quit(),
-        _ => return false,
+fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    let quits = match &key.key {
+        Key::Escape => true,
+        Key::Text(t) => t == "q",
+        _ => false,
+    };
+    if quits {
+        if s.power.as_ref().is_some_and(Power::is_off)
+            && let Err(e) = power::switch(power::PROGRAM, true)
+        {
+            eprintln!("mantel: {e}");
+        }
+        tx.quit();
     }
-    true
+    quits
 }
 
 fn color(hex: &str) -> Color {
@@ -380,7 +415,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(modules)
         .child(el().absolute(0.0, 0.0).size(1.0, 1.0).live_fill(&s.tick));
 
-    if let Light::Dim(black) = s.night.light {
+    let black = match s.night.light {
+        Light::Dim(black) => Some(black),
+        _ => s.dark.then_some(1.0),
+    };
+    if let Some(black) = black {
         page = page.child(
             el().absolute(0.0, 0.0)
                 .size(w, h)
@@ -407,15 +446,19 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .absolute(h * 0.04, h * 0.95),
         );
     }
-    if let Some(error) = &s.error {
-        let message = format!("{}\n\n{error}", s.path.display());
+    let mistake = s.error.as_ref();
+    let mistake = mistake.map(|error| format!("{}\n\n{error}", s.path.display()));
+    let power = s.power.as_ref().and_then(|power| power.problem.as_ref());
+    let power = power.map(|problem| format!("[night] {problem}"));
+    let messages: Vec<String> = mistake.into_iter().chain(power).collect();
+    if !messages.is_empty() {
         page = page.child(
             el().absolute(h * 0.04, h * 0.04)
                 .padding(h * 0.02)
                 .radius(h * 0.01)
                 .fill(Color::srgb_u8(0x7f, 0x1d, 0x1d))
                 .child(
-                    text(message)
+                    text(messages.join("\n\n"))
                         .nowrap()
                         .font(TextStyle::new((h * 0.022).max(13.0), 500.0))
                         .color(Color::WHITE),
@@ -435,6 +478,8 @@ impl State {
             modules: Vec::new(),
             pages: Pages::default(),
             night: Watch::default(),
+            power: None,
+            dark: false,
             error: None,
             fonts: HashMap::new(),
             first_text,

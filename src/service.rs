@@ -9,7 +9,8 @@ fn unit_path(home: &Path) -> PathBuf {
     home.join(".config/systemd/user").join(UNIT)
 }
 
-/// At login this starts before the desktop is up, so it has to keep trying without a limit.
+/// At login this starts before the desktop is up, so it has to keep trying without a limit. A night can
+/// have turned the monitor off, so it goes on again whenever mantel stops.
 fn unit(exe: &Path) -> String {
     format!(
         "\
@@ -19,6 +20,7 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=\"{}\" run
+ExecStopPost=-sh -c '[ -z \"$$WAYLAND_DISPLAY\" ] || wlopm --on \"*\" 2>/dev/null'
 Restart=always
 RestartSec=2
 

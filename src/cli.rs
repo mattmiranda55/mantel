@@ -1,6 +1,7 @@
 //! The commands.
 
-use crate::{config, dashboard, layouts, service, update};
+use crate::night::Light;
+use crate::{config, dashboard, layouts, power, service, update};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -139,9 +140,16 @@ fn read(path: &Path) -> Result<String, String> {
 }
 
 fn check(path: &Path) -> Result<(), String> {
-    config::check(&read(path)?, path)
-        .map(|_| ())
-        .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))
+    let config = config::check(&read(path)?, path)
+        .map_err(|e| format!("{} has a mistake:\n{e}", path.display()))?;
+    let turns_off = config.night.is_some_and(|night| night.light == Light::Off);
+    if turns_off
+        && cfg!(target_os = "linux")
+        && let Err(e) = power::check(power::PROGRAM)
+    {
+        eprintln!("mantel: [night] {e}");
+    }
+    Ok(())
 }
 
 fn init(path: &Path, text: &str) -> Result<(), String> {

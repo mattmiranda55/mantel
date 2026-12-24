@@ -10,6 +10,7 @@ mod layouts;
 mod modules;
 mod night;
 mod pages;
+mod power;
 mod service;
 mod stats;
 mod update;

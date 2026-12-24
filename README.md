@@ -129,6 +129,20 @@ no page can list it. What is on another page keeps loading, so it is up to date 
 
 `[screen]` is the same for all pages. `mantel init pages` writes an example.
 
+## Night
+
+```toml
+[night]
+from = "23:00"
+to = "07:00"
+screen = "off"            # turn the monitor off, or "dim"
+brightness = 30           # percent, only with "dim"
+```
+
+Turning the monitor off needs `wlopm`, which Raspberry Pi OS has. Elsewhere it is
+`sudo apt install wlopm`, and it works on Wayland desktops like labwc and Sway. The monitor comes back on
+when mantel stops. Not every monitor goes dark when its signal ends, so try it once.
+
 ## Modules
 
 ### Clocks
