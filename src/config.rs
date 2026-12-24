@@ -3,6 +3,7 @@
 use crate::hours::Hours;
 use crate::modules::{KINDS, Kind, every_ms, whole_path};
 use crate::night::Light;
+use crate::words::{self, Words};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
@@ -21,6 +22,8 @@ pub struct Config {
     /// How long a page stays, in milliseconds.
     pub every_ms: i64,
     pub night: Option<Night>,
+    /// The language of the screen.
+    pub words: &'static Words,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +50,7 @@ pub struct Screen {
     /// The background and edge of the modules that set `card`.
     pub card: String,
     pub card_border: String,
+    pub language: String,
     /// Shows frame rate, CPU, memory and temperature, and logs them once a minute.
     pub stats: bool,
 }
@@ -58,6 +62,7 @@ impl Default for Screen {
             font: None,
             card: "#141618".into(),
             card_border: "#24272b".into(),
+            language: "en".into(),
             stats: false,
         }
     }
@@ -366,6 +371,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
             return Err(format!("[screen] {key} {color:?} is not like \"#000000\""));
         }
     }
+    let words = words::find(&screen.language).map_err(|e| format!("[screen] {e}"))?;
     let night = take(&mut file, "night")?.map(night).transpose()?;
     let (every_ms, pages) = pages(take(&mut file, "pages")?.unwrap_or_default())?;
     let everywhere = match take(&mut file, "modules")? {
@@ -412,6 +418,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
     }
     Ok(Config {
         screen,
+        words,
         modules: entries,
         pages,
         every_ms,
@@ -783,6 +790,22 @@ mod tests {
         assert!(error("[pages]\nevery = '1m'").contains("no [modules] section"));
         assert!(error("[modules]").contains("missing field `enabled`"));
         assert!(error("pages = 1").contains("[pages]"));
+    }
+
+    #[test]
+    fn languages_are_known() {
+        let language = |code: &str| {
+            let text = format!("[modules]\nenabled = []\n[screen]\nlanguage = '{code}'");
+            parse(&text).map(|config| config.words.code)
+        };
+        assert_eq!(language("en"), Ok("en"));
+        let error = language("xx").unwrap_err();
+        assert!(
+            error.starts_with("[screen] ") && error.contains("en"),
+            "{error}"
+        );
+        let none = parse("[modules]\nenabled = []").unwrap();
+        assert_eq!(none.words.code, "en");
     }
 
     #[test]

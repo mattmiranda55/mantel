@@ -6,7 +6,7 @@ use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
 use crate::stats::{Flip, Meter, Sampler, Usage};
-use crate::words;
+use crate::words::{self, Words};
 use jiff::ZonedDateTime;
 use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
@@ -42,6 +42,7 @@ struct Shown {
 struct State {
     path: PathBuf,
     screen: Screen,
+    words: &'static Words,
     /// Lowest layer first.
     modules: Vec<Shown>,
     pages: Pages,
@@ -180,6 +181,7 @@ fn apply(s: &mut State, config: Config, tx: &mut Tx) -> Result<(), String> {
         s.power = Some(Power::new(power::PROGRAM, waker));
     }
     s.screen = config.screen;
+    s.words = config.words;
     Ok(())
 }
 
@@ -228,7 +230,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         let ahead = load_at.is_some_and(|at| at - AHEAD_MS <= now_ms);
         if ahead {
             if let Some(window) = s.window.get() {
-                let look = look(&shown.entry, &s.screen, &s.fonts, window);
+                let look = look(&shown.entry, &s.screen, &s.fonts, window, s.words);
                 shown.module.view(&look);
             }
         } else if let Some(at) = load_at {
@@ -242,6 +244,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 clock,
                 tx,
                 waker,
+                words: s.words,
             });
             if on {
                 changed |= update.changed;
@@ -365,6 +368,7 @@ fn look<'a>(
     screen: &Screen,
     fonts: &HashMap<String, Family>,
     [w, h, scale]: [f32; 3],
+    words: &'static Words,
 ) -> Look<'a> {
     let at = &entry.place;
     let font = at.font.as_ref().or(screen.font.as_ref());
@@ -377,7 +381,7 @@ fn look<'a>(
         width: at.width.map(|width| width.of(w) - 2.0 * edge),
         align: align(at.anchor),
         screen_w: w,
-        words: &words::EN,
+        words,
     }
 }
 
@@ -389,7 +393,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let on = s.modules.iter().filter(on);
     let modules = on.map(|shown| {
         let at = &shown.entry.place;
-        let look = look(&shown.entry, &s.screen, &s.fonts, [w, h, scale]);
+        let look = look(&shown.entry, &s.screen, &s.fonts, [w, h, scale], s.words);
         let module = shown.module.view(&look);
         let module = match &at.title {
             Some(title) => col()
@@ -483,6 +487,7 @@ impl State {
         Self {
             path,
             screen: Screen::default(),
+            words: &words::EN,
             modules: Vec::new(),
             pages: Pages::default(),
             night: Watch::default(),

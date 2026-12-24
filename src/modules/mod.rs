@@ -95,6 +95,8 @@ pub struct Poll<'a> {
     pub clock: f64,
     pub tx: &'a mut Tx,
     pub waker: &'a Waker,
+    /// In the language of the screen.
+    pub words: &'static Words,
 }
 
 pub struct Update {
@@ -197,9 +199,9 @@ fn day_name(date: Date, today: Date, words: &Words) -> String {
     } else if date == today.saturating_add(1.day()) {
         words.tomorrow.into()
     } else if today < date && date < week {
-        date.strftime("%a").to_string()
+        words.weekday(date).into()
     } else {
-        date.strftime("%b %-d").to_string()
+        words.short_date(date)
     }
 }
 

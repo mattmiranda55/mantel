@@ -70,11 +70,15 @@ size = "36%"
 x = "50%"
 y = "69%"
 size = "4%"
-format = "%A, %B %-d"
 ```
 
 `font` sets a TTF or OTF file, under `[screen]` for everything or in one module's section. The path
 starts from the config's folder, or from `~/`.
+
+`language` under `[screen]` sets the language of the screen. `"en"` is the only one so far. The `format` of a
+`date` takes [strftime's codes](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications)
+and stays as you write it, with the names of days and months in that language. Without a `format`, the date is
+written the way that language does.
 
 Any module can also have a box around it and a heading:
 

@@ -30,7 +30,6 @@ hours = 12
 x = "79%"
 y = "31.5%"
 size = "3.6%"
-format = "%A, %B %-d"
 
 [weather]
 x = "61%"

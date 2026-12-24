@@ -1,7 +1,24 @@
 //! Every word that mantel draws. What the services send themselves stays as they wrote it.
 
+use jiff::ZonedDateTime;
+use jiff::civil::{Date, DateTime, Time};
+
 /// The words of a language. `{}` stands for a number, a day, a time or a name.
+#[derive(Clone, Copy)]
 pub struct Words {
+    /// What `language` calls it.
+    pub code: &'static str,
+
+    /// From Monday on, in full and short.
+    pub weekdays: [(&'static str, &'static str); 7],
+    /// In full and short.
+    pub months: [(&'static str, &'static str); 12],
+    pub am: &'static str,
+    pub pm: &'static str,
+    /// The usual way to write a whole date, and a short one, in strftime's codes.
+    pub date: &'static str,
+    pub short_date: &'static str,
+
     pub today: &'static str,
     pub tomorrow: &'static str,
     pub until: &'static str,
@@ -33,9 +50,11 @@ pub struct Words {
 }
 
 /// For one, and for any other number.
+#[derive(Clone, Copy)]
 pub struct Count(pub &'static str, pub &'static str);
 
 /// The states of things in a home.
+#[derive(Clone, Copy)]
 pub struct Home {
     pub open: &'static str,
     pub closed: &'static str,
@@ -62,7 +81,76 @@ impl Count {
     }
 }
 
+/// Every language there is.
+pub static LANGUAGES: [&Words; 1] = [&EN];
+
+pub fn find(code: &str) -> Result<&'static Words, String> {
+    let found = LANGUAGES.iter().find(|words| words.code == code);
+    found.copied().ok_or_else(|| {
+        let known = LANGUAGES.map(|words| words.code).join(", ");
+        format!("there is no language {code:?}. The languages are: {known}")
+    })
+}
+
 impl Words {
+    /// Writes a time in strftime's codes, with the names in this language.
+    pub fn time(&self, format: &str, at: &ZonedDateTime) -> String {
+        at.strftime(&self.named(format, at.datetime())).to_string()
+    }
+
+    /// Puts the names of the day and the month into a format, because strftime only has English ones.
+    pub fn named(&self, format: &str, at: DateTime) -> String {
+        let mut named = String::new();
+        let mut rest = format;
+        while let Some(start) = rest.find('%') {
+            named.push_str(&rest[..start]);
+            rest = &rest[start..];
+            let is_code = |c: char| !c.is_ascii_digit() && !"_-^#".contains(c);
+            let Some((flags, code)) = rest[1..].char_indices().find(|(_, c)| is_code(*c)) else {
+                break;
+            };
+            let end = 1 + flags + code.len_utf8();
+            let flags = &rest[1..=flags];
+            let (weekday, weekday_short) =
+                self.weekdays[at.weekday().to_monday_zero_offset() as usize];
+            let (month, month_short) = self.months[at.month() as usize - 1];
+            let half = if at.hour() < 12 { self.am } else { self.pm };
+            let name = match code {
+                'A' => weekday,
+                'a' => weekday_short,
+                'B' => month,
+                'b' | 'h' => month_short,
+                'p' | 'P' => half,
+                _ => {
+                    named.push_str(&rest[..end]);
+                    rest = &rest[end..];
+                    continue;
+                }
+            };
+            let small = code == 'P' || code == 'p' && flags.contains('#');
+            let name = if flags.contains('^') {
+                name.to_uppercase()
+            } else if small {
+                name.to_lowercase()
+            } else {
+                name.into()
+            };
+            named.push_str(&name.replace('%', "%%"));
+            rest = &rest[end..];
+        }
+        named + rest
+    }
+
+    /// The short name of a date's day.
+    pub fn weekday(&self, date: Date) -> &'static str {
+        self.weekdays[date.weekday().to_monday_zero_offset() as usize].1
+    }
+
+    pub fn short_date(&self, date: Date) -> String {
+        let format = self.named(self.short_date, date.to_datetime(Time::midnight()));
+        date.strftime(&format).to_string()
+    }
+
     /// Describes the weather.
     pub fn weather(&self, code: u16) -> String {
         let known = self.weather.iter().find(|(known, _)| *known == code);
@@ -74,6 +162,36 @@ impl Words {
 }
 
 pub static EN: Words = Words {
+    code: "en",
+
+    weekdays: [
+        ("Monday", "Mon"),
+        ("Tuesday", "Tue"),
+        ("Wednesday", "Wed"),
+        ("Thursday", "Thu"),
+        ("Friday", "Fri"),
+        ("Saturday", "Sat"),
+        ("Sunday", "Sun"),
+    ],
+    months: [
+        ("January", "Jan"),
+        ("February", "Feb"),
+        ("March", "Mar"),
+        ("April", "Apr"),
+        ("May", "May"),
+        ("June", "Jun"),
+        ("July", "Jul"),
+        ("August", "Aug"),
+        ("September", "Sep"),
+        ("October", "Oct"),
+        ("November", "Nov"),
+        ("December", "Dec"),
+    ],
+    am: "AM",
+    pm: "PM",
+    date: "%A, %B %-d",
+    short_date: "%b %-d",
+
     today: "Today",
     tomorrow: "Tomorrow",
     until: "Until {}",
@@ -144,3 +262,33 @@ pub static EN: Words = Words {
         missing: "not found",
     },
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_go_into_a_format() {
+        for time in ["2026-12-24T09:05", "2027-03-07T12:00", "2028-02-29T00:59"] {
+            let at: ZonedDateTime = format!("{time}[America/New_York]").parse().unwrap();
+            for format in [
+                "%A, %B %-d",
+                "%a %b %h %p %P",
+                "%^A %^b %#p %#B %^P %-A %_B",
+                "%%A %%%A %%%%a 100%% %-I:%M %p",
+                "%Y-%m-%d %H:%M:%S %Z %5Y %:z %.3f",
+                "é%Aé, no codes at all",
+                "",
+            ] {
+                let plain = at.strftime(format).to_string();
+                assert_eq!(EN.time(format, &at), plain, "{format}");
+            }
+        }
+        let odd = Words {
+            weekdays: [("50%B", "%"); 7],
+            ..EN
+        };
+        let at = "2026-12-24T09:05[UTC]".parse().unwrap();
+        assert_eq!(odd.time("%A %a %%", &at), "50%B % %");
+    }
+}

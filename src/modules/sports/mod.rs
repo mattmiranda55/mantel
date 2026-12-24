@@ -238,7 +238,7 @@ impl Sports {
         let start = game.start.to_zoned_datetime(self.now.time_zone().clone());
         let day = day_name(start.date(), self.now.date(), words);
         if game.time_known {
-            format!("{day} {}", start.strftime(self.time_format))
+            format!("{day} {}", words.time(self.time_format, &start))
         } else {
             day
         }

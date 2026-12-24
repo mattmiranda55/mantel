@@ -127,7 +127,7 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &W
     if event.start > now.timestamp() {
         let day = day_name(start.date(), today, words);
         return match time_format {
-            Some(format) if !event.all_day => format!("{day} {}", start.strftime(format)),
+            Some(format) if !event.all_day => format!("{day} {}", words.time(format, &start)),
             _ => day,
         };
     }
@@ -140,7 +140,7 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &W
         };
     }
     match time_format {
-        Some(format) if end.date() == today => until(&end.strftime(format).to_string()),
+        Some(format) if end.date() == today => until(&words.time(format, &end)),
         None if end.date() == today => words.today.into(),
         _ => until(&day_name(end.date(), today, words)),
     }

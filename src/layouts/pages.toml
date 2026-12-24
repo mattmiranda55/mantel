@@ -63,7 +63,6 @@ hours = 12
 x = "50%"
 y = "79.5%"
 size = "4%"
-format = "%A, %B %-d"
 
 [news]
 x = "50%"
@@ -97,6 +96,5 @@ x = "3.3%"
 y = "94.7%"
 size = "3.6%"
 anchor = "bottom-left"
-format = "%A, %B %-d"
 color = "#ffffff"
 shadow = true

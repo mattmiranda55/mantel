@@ -1,6 +1,7 @@
 //! `[date]`: the date, or anything else a time format can say.
 
 use super::{Kind, Look, Module, Poll, Update, Wake, color, settings, shadowed};
+use crate::words::EN;
 use jiff::ZonedDateTime;
 use jiff::fmt::strtime;
 use rune::{Color, El, TextStyle, text};
@@ -17,8 +18,8 @@ pub const KIND: Kind = Kind {
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Settings {
-    /// What to show, in strftime's codes.
-    format: String,
+    /// What to show, in strftime's codes. Without it, the language's usual date.
+    format: Option<String>,
     color: String,
     /// For text over pictures.
     shadow: bool,
@@ -27,7 +28,7 @@ struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            format: "%A, %B %-d".into(),
+            format: None,
             color: "#999999".into(),
             shadow: false,
         }
@@ -35,7 +36,7 @@ impl Default for Settings {
 }
 
 struct Date {
-    format: String,
+    format: Option<String>,
     color: Color,
     shadow: bool,
     /// How often the text can change, in milliseconds.
@@ -47,7 +48,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     let s: Settings = settings(section)?;
     let (format, color) = (s.format, color(&s.color)?);
     let show = |at: &ZonedDateTime| {
-        strtime::format(&format, at).map_err(|e| format!("format {format:?} does not work: {e}"))
+        let format = format.as_deref().unwrap_or(EN.date);
+        strtime::format(format, at).map_err(|e| format!("format {format:?} does not work: {e}"))
     };
     let minute = ZonedDateTime::default();
     let second_later = &minute + Duration::from_secs(1);
@@ -67,7 +69,8 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 
 impl Module for Date {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        let shown = cx.now.strftime(&self.format).to_string();
+        let format = self.format.as_deref().unwrap_or(cx.words.date);
+        let shown = cx.words.time(format, cx.now);
         let changed = shown != self.shown;
         self.shown = shown;
         let ms = cx.now.timestamp().as_millisecond();

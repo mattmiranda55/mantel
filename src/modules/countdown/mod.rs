@@ -303,6 +303,7 @@ mod tests {
                 clock: 0.0,
                 tx: &mut Tx::default(),
                 waker: &waker,
+                words: &EN,
             });
             let Wake::At(ms) = update.wake else {
                 panic!("it always changes at some time");

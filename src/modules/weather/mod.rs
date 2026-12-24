@@ -296,7 +296,7 @@ fn name(day: &Day, today: Date, words: &Words) -> String {
     if day.date == today {
         words.today.into()
     } else {
-        day.date.strftime("%a").to_string()
+        words.weekday(day.date).into()
     }
 }
 

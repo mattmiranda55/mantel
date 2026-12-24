@@ -16,7 +16,6 @@ x = "6%"
 y = "39.5%"
 size = "5%"
 anchor = "top-left"
-format = "%A, %B %-d"
 
 [weather]
 x = "94%"

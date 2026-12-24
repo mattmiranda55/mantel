@@ -190,6 +190,7 @@ mod tests {
                 clock: 0.0,
                 tx: &mut rune::Tx::default(),
                 waker: &waker,
+                words: &crate::words::EN,
             });
             (update.changed, matches!(update.wake, Wake::At(_)))
         };

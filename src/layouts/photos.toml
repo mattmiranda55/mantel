@@ -27,6 +27,5 @@ x = "3.3%"
 y = "94.7%"
 size = "3.6%"
 anchor = "bottom-left"
-format = "%A, %B %-d"
 color = "#ffffff"
 shadow = true
