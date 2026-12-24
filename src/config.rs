@@ -260,7 +260,7 @@ fn known() -> String {
 fn section<T: serde::de::DeserializeOwned>(name: &str, table: Table) -> Result<T, String> {
     table
         .try_into()
-        .map_err(|e: toml::de::Error| format!("[{name}] {}", e.message()))
+        .map_err(|e: toml::de::Error| format!("[{name}] {}", without_value(&e)))
 }
 
 fn take(file: &mut Table, name: &str) -> Result<Option<Table>, String> {
@@ -272,6 +272,24 @@ fn take(file: &mut Table, name: &str) -> Result<Option<Table>, String> {
 }
 
 /// Reads how long each page stays, and the pages.
+/// Says where a mistake in the file is. It leaves out the line itself, because that can hold a key.
+fn mistake(text: &str, e: &toml::de::Error) -> String {
+    let at = e.span().map_or(0, |span| span.start);
+    let line = text.bytes().take(at).filter(|byte| *byte == b'\n').count() + 1;
+    format!("line {line}: {}", e.message())
+}
+
+/// What is wrong with a setting, without its value, because that can be a key or a location.
+pub fn without_value(e: &toml::de::Error) -> String {
+    let message = e.message();
+    let what = message.strip_prefix("invalid type: ");
+    let Some((found, expected)) = what.and_then(|what| what.rsplit_once(", expected ")) else {
+        return message.to_owned();
+    };
+    let found = found.split(['`', '"']).next().unwrap_or(found).trim_end();
+    format!("invalid type: {found}, expected {expected}")
+}
+
 fn pages(mut section: Table) -> Result<(i64, Vec<Page>), String> {
     let every = match section.remove("every") {
         None => "1m".into(),
@@ -375,7 +393,7 @@ fn used(everywhere: Vec<String>, pages: &[Page]) -> Result<Vec<(String, String)>
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
-    let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut file: Table = text.parse().map_err(|e| mistake(text, &e))?;
     let screen: Screen = match take(&mut file, "screen")? {
         Some(table) => section("screen", table)?,
         None => Screen::default(),
@@ -515,7 +533,7 @@ impl Entry {
 /// mistake can have a private setting under a misspelled name, so it only keeps its place.
 pub fn export(text: &str) -> Result<String, String> {
     let enabled: Vec<_> = parse(text)?.modules.into_iter().map(|m| m.name).collect();
-    let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut file: Table = text.parse().map_err(|e| mistake(text, &e))?;
     let mut plain = file.clone();
     let labelled = take_labelled(&mut plain, &enabled);
     for (name, value) in &mut file {
@@ -714,6 +732,27 @@ mod tests {
     }
 
     const PLACE: &str = "x = 1\ny = 1\nsize = 1\n";
+
+    #[test]
+    fn mistakes_leave_out_values() {
+        let quote = "[home-assistant]\nurl = 'x'\ntoken = \"secret\nx = 1\n";
+        let error_text = error(quote);
+        assert!(error_text.starts_with("line 3: "), "{error_text}");
+        assert!(!error_text.contains("secret"), "{error_text}");
+        assert!(!export(quote).unwrap_err().contains("secret"));
+        for value in ["'12.345, expected `x'", "[12.345]", "true"] {
+            let place = "x = 1\ny = 1\nsize = 1\nlongitude = 1";
+            let weather =
+                format!("[modules]\nenabled = ['weather']\n[weather]\n{place}\nlatitude = {value}");
+            let error = error(&weather);
+            assert!(
+                error.contains("expected f64") && !error.contains("12.345"),
+                "{error}"
+            );
+        }
+        let night = "[modules]\nenabled = []\n[night]\nfrom = 'sunset'\nto = 'sunrise'\nlatitude = '12.345'";
+        assert!(!error(night).contains("12.345"));
+    }
 
     #[test]
     fn pages_are_read_in_order() {

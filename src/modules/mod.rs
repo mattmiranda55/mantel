@@ -19,6 +19,7 @@ pub mod text;
 pub mod todo;
 pub mod weather;
 
+use crate::config::without_value;
 use crate::words::Words;
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
@@ -128,7 +129,7 @@ pub enum Wake {
 fn settings<T: DeserializeOwned>(section: Table) -> Result<T, String> {
     section
         .try_into()
-        .map_err(|e: toml::de::Error| e.message().to_owned())
+        .map_err(|e: toml::de::Error| without_value(&e))
 }
 
 // Defaults that several modules share.
