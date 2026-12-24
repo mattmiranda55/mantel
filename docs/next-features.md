@@ -299,7 +299,7 @@ how the features before them were done.
 - [x] 15.3 More example layouts
 
 **16. Look at it all together**
-- [ ] 16.1 Everything on at once
+- [x] 16.1 Everything on at once
 - [x] 16.2 One last review
 
 **17. My own ideas**, chosen under [Your own ideas](#your-own-ideas)
