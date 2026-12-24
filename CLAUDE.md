@@ -112,6 +112,9 @@ What it took to reach 60 fps:
 - **Don't animate anything that needs an offscreen layer.** That includes 3D rotation and `scale_xy`,
   and here `live_opacity` too. `live_offset`, `live_w_frac` and `live_h_frac` don't use layers.
 - **Don't animate the whole screen.** Full-screen fades and slides between pages will be choppy.
+- **The first start on a new Pi shows nothing for almost four minutes** (228 s measured), while the graphics
+  driver compiles Rune's shaders into `~/.cache/mesa_shader_cache`. Later starts take a second. Sort
+  this out before the release, or at least say so in `install.sh`.
 - Measure any new kind of animation on the Pi. Software rendering on a PC hides these costs.
 
 ## Next steps
