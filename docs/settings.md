@@ -284,6 +284,8 @@ feeds = ["https://feeds.npr.org/1001/rss.xml"]
 | `feeds` | | Links to RSS or Atom feeds. |
 | `every` | `"15s"` | How long each headline stays. |
 | `lines` | `2` | Longer headlines are cut short. |
+| `summary` | `0` | How many lines to show of the text that a feed has about a headline. |
+| `hide` | | Headlines to leave out: `hide = ["election"]` hides those with one of these. Capitals don't matter, and only whole words count. |
 | `source` | `true` | Which feed a headline is from. |
 | `age` | `true` | How long ago it came out. |
 | `color` | `"#ffffff"` | |

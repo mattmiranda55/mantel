@@ -306,6 +306,7 @@ how the features before them were done.
 - [x] 17.1 A time zone: `timezone = "Europe/Paris"` for `clock`, `flip-clock`, `date` and `sun`
 - [x] 17.2 Wind, humidity and the UV index for `weather`
 - [x] 17.3 `hide` for `calendar`, and calendars from a file
+- [x] 17.4 `hide` and `summary` for `news`
 
 ## The features
 

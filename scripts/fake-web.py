@@ -250,10 +250,16 @@ HEADLINES = [
 ]
 
 
+ABOUT = (
+    "It took three years and a good deal of patience. &lt;b&gt;Neighbors&lt;/b&gt; say that they are "
+    "pleased with how it went, and that they would do all of it again if anyone asked them to."
+)
+
+
 def feed():
     now = datetime.now(timezone.utc)
     items = "".join(
-        f"<item><title>{title}</title><pubDate>"
+        f"<item><title>{title}</title><description>&lt;p&gt;{ABOUT}&lt;/p&gt;</description><pubDate>"
         f"{(now - timedelta(minutes=17 * i + 4)).strftime('%a, %d %b %Y %H:%M:%S +0000')}"
         "</pubDate></item>"
         for i, title in enumerate(HEADLINES)

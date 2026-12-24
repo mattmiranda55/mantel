@@ -1,11 +1,12 @@
 //! `[news]`: headlines from RSS and Atom feeds, one after another.
 
 mod feeds;
+mod html;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
-    yes,
+    Hidden, Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem,
+    settings, white, yes,
 };
 use crate::words::Words;
 use feeds::{Feeds, Headline};
@@ -16,7 +17,7 @@ use toml::Table;
 
 pub const KIND: Kind = Kind {
     name: "news",
-    private: &[],
+    private: &["hide"],
     build,
 };
 
@@ -31,6 +32,12 @@ struct Settings {
     /// Headlines that need more lines than this are cut short.
     #[serde(default = "two")]
     lines: usize,
+    /// How many lines of the text about it to show under a headline.
+    #[serde(default)]
+    summary: usize,
+    /// Leaves out headlines with one of these.
+    #[serde(default)]
+    hide: Vec<String>,
     /// Shows which feed a headline is from.
     #[serde(default = "yes")]
     source: bool,
@@ -54,6 +61,7 @@ struct News {
     fetch: Option<Fetch<Vec<Headline>>>,
     every_ms: i64,
     lines: usize,
+    summary: usize,
     source: bool,
     age: bool,
     color: Color,
@@ -76,10 +84,11 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         return Err("lines has to be at least 1".into());
     }
     Ok(Box::new(News {
-        feeds: Some(Feeds::new(s.feeds)),
+        feeds: Some(Feeds::new(s.feeds, Hidden::new(&s.hide)?)),
         fetch: None,
         every_ms: every_ms(&s.every)?,
         lines: s.lines,
+        summary: s.summary,
         source: s.source,
         age: s.age,
         color: color(&s.color)?,
@@ -156,6 +165,13 @@ impl Module for News {
                 .truncate()
                 .opacity(0.6)
         });
+        let summary = headline.summary.as_ref().filter(|_| self.summary > 0);
+        let summary = summary.map(|summary| {
+            line(summary, look.size * 0.65, 400.0)
+                .wrap()
+                .max_lines(self.summary)
+                .opacity(0.75)
+        });
         col()
             .w(look.width.unwrap_or(look.screen_w * 0.8))
             .gap(look.size * 0.15)
@@ -165,6 +181,7 @@ impl Module for News {
                     .wrap()
                     .max_lines(self.lines),
             )
+            .children(summary)
     }
 }
 
@@ -179,7 +196,9 @@ mod tests {
         let try_build = |section: &str| build(section.parse().unwrap()).err();
         let feed = "feeds = ['https://x.test/rss']\n";
         assert_eq!(try_build(feed), None);
-        let full = format!("{feed}every = '1m'\nlines = 1\nsource = false\nage = false");
+        let full = format!(
+            "{feed}every = '1m'\nlines = 1\nsummary = 2\nhide = ['war']\nsource = false\nage = false"
+        );
         assert_eq!(try_build(&full), None);
         assert!(try_build("").unwrap().contains("feeds"));
         assert!(try_build("feeds = []").unwrap().contains("empty"));

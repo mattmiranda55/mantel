@@ -735,6 +735,7 @@ dependencies = [
  "feed-rs",
  "jiff",
  "qrcodegen",
+ "quick-xml",
  "rqrr",
  "rune",
  "rusty-s3",
