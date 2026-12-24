@@ -12,6 +12,7 @@ use ureq::Agent;
 /// The eighth day only gives the seventh its night.
 const DAYS: usize = 8;
 const FIELDS: &str = "temperature_2m,apparent_temperature,weather_code,is_day";
+const RAIN: &str = "precipitation_probability";
 const HOUR: i64 = 3600;
 /// The current weather is up to 15 minutes old when it arrives, and the next comes 10 minutes later.
 const CURRENT_LASTS: i64 = 30 * 60;
@@ -35,6 +36,8 @@ struct Moment {
     apparent_temperature: f64,
     weather_code: u16,
     is_day: u8,
+    /// Only for whole hours, and not for all of them everywhere.
+    precipitation_probability: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +47,7 @@ struct Hourly {
     apparent_temperature: Vec<f64>,
     weather_code: Vec<u16>,
     is_day: Vec<u8>,
+    precipitation_probability: Vec<Option<f64>>,
 }
 
 /// Reads a WMO weather code.
@@ -66,7 +70,8 @@ impl Hourly {
         let same = self.temperature_2m.len() == count
             && self.apparent_temperature.len() == count
             && self.weather_code.len() == count
-            && self.is_day.len() == count;
+            && self.is_day.len() == count
+            && self.precipitation_probability.len() == count;
         if count == 0 || !same {
             return Err("Open-Meteo sent a forecast with hours missing".into());
         }
@@ -76,6 +81,7 @@ impl Hourly {
             apparent_temperature: self.apparent_temperature[i],
             weather_code: self.weather_code[i],
             is_day: self.is_day[i],
+            precipitation_probability: self.precipitation_probability[i],
         };
         Ok((0..count).map(moment).collect())
     }
@@ -94,6 +100,7 @@ impl Moment {
             daytime: self.is_day == 1,
             temperature: self.temperature_2m,
             feels_like: Some(self.apparent_temperature),
+            rain: self.precipitation_probability,
             sky: sky(self.weather_code),
             words: Description::Code(self.weather_code),
         })
@@ -124,9 +131,13 @@ fn half(
         .filter(|(at, _)| (from..=to).contains(at))
         .map(|(_, hour)| hour.temperature_2m);
     let temperature = temperatures.reduce(if daytime { f64::max } else { f64::min });
-    // An hour's code tells what fell in the hour before it.
-    let codes = hours.iter().filter(|(at, _)| start < *at && *at <= end);
-    let mut codes: Vec<_> = codes.map(|(_, hour)| hour.weather_code).collect();
+    // An hour's code and its chance of rain are about the hour before it.
+    let within = hours.iter().filter(|(at, _)| start < *at && *at <= end);
+    let rain = within
+        .clone()
+        .filter_map(|(_, hour)| hour.precipitation_probability)
+        .reduce(f64::max);
+    let mut codes: Vec<_> = within.map(|(_, hour)| hour.weather_code).collect();
     codes.sort_unstable();
     let (Some(temperature), Some(worst)) = (temperature, codes.last()) else {
         return Ok(None);
@@ -144,6 +155,7 @@ fn half(
         daytime,
         temperature,
         feels_like: None,
+        rain,
         sky: sky(code),
         words: Description::Code(code),
     }))
@@ -199,7 +211,7 @@ impl Source {
             link: format!(
                 "https://api.open-meteo.com/v1/forecast?latitude={latitude:.4}&longitude={longitude:.4}\
                  &timezone=auto&timeformat=unixtime&forecast_days={DAYS}&temperature_unit={unit}\
-                 &current={FIELDS}&hourly={FIELDS}"
+                 &current={FIELDS}&hourly={FIELDS},{RAIN}"
             ),
         }
     }
@@ -231,13 +243,18 @@ mod tests {
             "current": {{"time": {}, "interval": 900, "temperature_2m": 20.6,
                 "apparent_temperature": 18.2, "weather_code": 61, "is_day": 0}},
             "hourly": {{"time": [{}], "temperature_2m": [{}], "apparent_temperature": [{}],
-                "weather_code": [{}], "is_day": [{}]}}}}"#,
+                "weather_code": [{}], "is_day": [{}], "precipitation_probability": [{}]}}}}"#,
             start + 900,
             list(&|i| (start + i as i64 * HOUR).to_string()),
             list(&|i| hours[i].0.to_string()),
             list(&|i| (hours[i].0 - 2.0).to_string()),
             list(&|i| hours[i].1.to_string()),
             list(&|i| u8::from((6..18).contains(&(i % 24))).to_string()),
+            // The hour of the day, and unknown at noon.
+            list(&|i| match i % 24 {
+                12 => "null".into(),
+                hour => hour.to_string(),
+            }),
         );
         read("weather", &text).unwrap()
     }
@@ -356,12 +373,26 @@ mod tests {
     }
 
     #[test]
+    fn a_day_has_its_highest_chance_of_rain() {
+        let forecast = sample("Australia/Sydney", "2026-12-23T13:00:00Z", &hours(&[]));
+        let halves = forecast.halves.iter().map(|half| half.rain);
+        assert_eq!(halves.take(2).collect::<Vec<_>>(), [Some(18.0), Some(23.0)]);
+        // The current weather comes without one.
+        let hours = forecast.hours.iter().map(|hour| hour.rain);
+        assert_eq!(
+            hours.take(3).collect::<Vec<_>>(),
+            [None, Some(0.0), Some(1.0)]
+        );
+    }
+
+    #[test]
     fn missing_hours_are_an_error() {
         let text = r#"{"timezone": "Asia/Tokyo",
             "current": {"time": 0, "temperature_2m": 1, "apparent_temperature": 1,
                 "weather_code": 0, "is_day": 1},
             "hourly": {"time": [0, 3600], "temperature_2m": [1, 2], "apparent_temperature": [1],
-                "weather_code": [0, 0], "is_day": [1, 1]}}"#;
+                "weather_code": [0, 0], "is_day": [1, 1],
+                "precipitation_probability": [0, null]}}"#;
         assert!(read("weather", text).unwrap_err().contains("missing"));
         assert!(read("weather", &text.replace("[1]", "[1, null]")).is_err());
         assert!(read("weather", &text.replace("Asia/Tokyo", "Mars/Base")).is_err());

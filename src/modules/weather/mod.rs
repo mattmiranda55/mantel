@@ -56,6 +56,9 @@ struct Settings {
     /// Shows the low of each day's night.
     #[serde(default = "yes")]
     lows: bool,
+    /// Shows the chance of rain or snow.
+    #[serde(default)]
+    rain: bool,
     #[serde(default)]
     layout: Layout,
     #[serde(default = "white")]
@@ -91,14 +94,7 @@ struct Weather {
     get: Option<Get>,
     fetch: Option<Fetch<Forecast>>,
     icons: Option<Icons>,
-    current: bool,
-    days: usize,
-    today: bool,
-    feels_like: bool,
-    words: bool,
-    show_icons: bool,
-    lows: bool,
-    layout: Layout,
+    settings: Settings,
     /// Whose data it is, for a source whose license asks to say so on screen.
     credit: Option<&'static str>,
     color: Color,
@@ -135,16 +131,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         get: Some(get),
         fetch: None,
         icons: None,
-        current: s.current,
-        days: s.days,
-        today: s.today,
-        feels_like: s.feels_like,
-        words: s.words,
-        show_icons: s.icons,
-        lows: s.lows,
-        layout: s.layout,
-        credit,
         color: color(&s.color)?,
+        settings: s,
+        credit,
         now: ZonedDateTime::default(),
         changes_at: None,
     }))
@@ -189,16 +178,19 @@ impl Module for Weather {
             return el().children(why.as_ref().map(|why| problem(look.name, why, look)));
         };
         let now = self.now.timestamp();
-        let current = forecast.now(now).filter(|_| self.current);
+        let current = forecast.now(now).filter(|_| self.settings.current);
         let today = forecast.today(now);
-        let skip = |day: &Day| !self.today && day.date <= today;
-        let days = forecast.days(now).filter(|day| !skip(day)).take(self.days);
+        let skip = |day: &Day| !self.settings.today && day.date <= today;
+        let days = forecast
+            .days(now)
+            .filter(|day| !skip(day))
+            .take(self.settings.days);
         let credit = self.credit.map(|credit| {
             self.text(credit.into(), look.size * 0.11, 500.0, look)
                 .align(look.align)
                 .opacity(0.5)
         });
-        if self.layout == Layout::Stacked {
+        if self.settings.layout == Layout::Stacked {
             return col()
                 .w(look.width.unwrap_or(look.size * 4.0))
                 .gap(look.size * 0.08)
@@ -219,7 +211,7 @@ impl Weather {
     fn icon(&self, period: &Period, side: f32, look: &Look) -> Option<El> {
         let icons = self.icons.as_ref().expect("the first poll makes them");
         let place = el().size(side, side);
-        self.show_icons.then(|| match period.sky {
+        self.settings.icons.then(|| match period.sky {
             Some(sky) => place.pixels(&icons.get(sky, period.daytime, side, look.scale)),
             None => place,
         })
@@ -228,9 +220,10 @@ impl Weather {
     fn current(&self, period: &Period, look: &Look) -> El {
         let h = look.size;
         let feels = period.feels_like.map(degrees);
-        let feels = feels.filter(|feels| *feels != degrees(period.temperature) && self.feels_like);
+        let feels =
+            feels.filter(|feels| *feels != degrees(period.temperature) && self.settings.feels_like);
         let feels = feels.map(|feels| fill(look.words.feels_like, &feels));
-        let words = self.words.then(|| match &period.words {
+        let words = self.settings.words.then(|| match &period.words {
             Description::Code(code) => look.words.weather(*code),
             Description::Text(words) => words.clone(),
         });
@@ -260,18 +253,22 @@ impl Weather {
             let low = day.night.map(|night| degrees(night.temperature));
             degree(low.unwrap_or_default()).opacity(0.6)
         };
+        // The column stays for days without rain, so that the others line up.
+        let rain = || part(self.rain(day.day).unwrap_or_default());
+        let rain = || rain().w(h * 0.7).align(Align::End).color(rain_color());
         row()
             .items_center()
             .child(part(name(day, today, look.words)).grow(1.0))
             .children(self.icon(day.day, h * 0.36, look))
             .child(degree(degrees(day.day.temperature)))
-            .children(self.lows.then(low))
+            .children(self.settings.lows.then(low))
+            .children(self.settings.rain.then(rain))
     }
 
     fn day(&self, day: &Day, today: Date, look: &Look) -> El {
         let h = look.size;
         let small = |what: String| self.text(what, h * 0.19, 500.0, look);
-        let night = day.night.filter(|_| self.lows);
+        let night = day.night.filter(|_| self.settings.lows);
         let low = night.map(|night| small(degrees(night.temperature)).opacity(0.6));
         col()
             .items_center()
@@ -281,8 +278,20 @@ impl Weather {
                 row()
                     .gap(h * 0.08)
                     .child(small(degrees(day.day.temperature)))
-                    .children(low),
+                    .children(low)
+                    .children(
+                        self.rain(day.day)
+                            .map(|rain| small(rain).color(rain_color())),
+                    ),
             )
+    }
+
+    /// The chance of rain, if there is one worth showing.
+    fn rain(&self, period: &Period) -> Option<String> {
+        let rain = period
+            .rain
+            .filter(|rain| self.settings.rain && *rain >= 10.0)?;
+        Some(format!("{rain:.0}%"))
     }
 
     fn text(&self, what: String, size: f32, weight: f32, look: &Look) -> El {
@@ -290,6 +299,11 @@ impl Weather {
             .font(TextStyle::new(size, weight).family(look.font))
             .color(self.color)
     }
+}
+
+/// The color of the drops in the pictures.
+fn rain_color() -> Color {
+    Color::srgb(0x5cb0ff)
 }
 
 fn name(day: &Day, today: Date, words: &Words) -> String {
@@ -316,7 +330,7 @@ mod tests {
         assert_eq!(try_build(here), None);
         let full = format!(
             "{here}units = 'metric'\ncurrent = false\ndays = 6\ntoday = false\nlayout = 'stacked'\ncolor = '#abc'\n\
-             feels_like = false\nwords = false\nicons = false\nlows = false"
+             feels_like = false\nwords = false\nicons = false\nlows = false\nrain = true"
         );
         assert_eq!(try_build(&full), None);
         for source in ["weather.gov", "open-meteo"] {

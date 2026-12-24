@@ -33,6 +33,8 @@ pub struct Period {
     pub temperature: f64,
     /// Counts wind and humidity. Only hours have it.
     pub feels_like: Option<f64>,
+    /// The chance of rain or snow, in percent.
+    pub rain: Option<f64>,
     pub sky: Option<Sky>,
     pub words: Description,
 }

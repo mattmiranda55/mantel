@@ -67,6 +67,7 @@ struct RawPeriod {
     temperature: f64,
     temperature_unit: String,
     relative_humidity: Option<Measure>,
+    probability_of_precipitation: Option<Measure>,
     wind_speed: Option<String>,
     icon: Option<String>,
     short_forecast: String,
@@ -136,6 +137,9 @@ impl RawPeriod {
             daytime: self.is_daytime,
             temperature: self.temperature,
             feels_like,
+            rain: self
+                .probability_of_precipitation
+                .and_then(|rain| rain.value),
             sky,
             words: Description::Text(self.short_forecast),
         })
@@ -208,6 +212,7 @@ mod tests {
         format!(
             r#"{{"startTime": "{start}:00-05:00", "endTime": "{end}:00-05:00", "isDaytime": {day},
             "temperature": {temperature}, "shortForecast": "Rain", "windSpeed": "5 mph", "temperatureUnit": "F",
+            "probabilityOfPrecipitation": {{"unitCode": "wmoUnit:percent", "value": null}},
             "icon": "https://api.weather.gov/icons/land/day/{icon}?size=medium"}}"#
         )
     }

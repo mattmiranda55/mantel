@@ -191,6 +191,7 @@ feels_like = true         # what it feels like, if that differs
 words = true              # "Partly cloudy"
 icons = true
 lows = true               # the low of each day's night
+rain = false              # each day's chance of rain or snow, from 10%
 layout = "row"            # or "stacked", with a line for each day
 ```
 
