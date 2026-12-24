@@ -247,7 +247,7 @@ def games(path):
     leagues = [
         ("football/", timedelta(hours=-3), "post", "Final", (24, 17)),
         ("basketball/", timedelta(hours=-1), "in", "4:12 - 3rd", (71, 68)),
-        ("", timedelta(hours=26), "pre", "", (0, 0)),
+        ("", timedelta(hours=3), "pre", "", (0, 0)),
     ]
     index = next(i for i, league in enumerate(leagues) if league[0] in path)
     _, since, state, detail, scores = leagues[index]

@@ -401,7 +401,8 @@ A month has a dot under a day for each calendar that has something on it, up to 
 
 ## sports
 
-`size` is the height of one game.
+Today's games of your teams: the start, then the score. A game that goes on past midnight stays until it is over. `size` is
+the height of one game.
 
 ```toml
 [sports]
@@ -416,8 +417,6 @@ teams = ["nba/ny", "nfl/nyg", "ncaab/151"]
 | Setting | Default | |
 |---|---|---|
 | `teams` | | The league, a slash, and the code or number in the address of the team's page on espn.com. |
-| `keep` | `"18h"` | How long a score stays, from the start of the game. |
-| `ahead` | `"168h"` | Leaves out games that are further away than this. |
 | `logos` | `true` | |
 | `names` | `true` | `false` leaves only the logos. |
 | `league` | `true` | Such as "NBA" under the time. |

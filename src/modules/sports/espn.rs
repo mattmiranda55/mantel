@@ -1,7 +1,8 @@
 //! Reads games from ESPN. Its API is undocumented and can change, so nothing else knows about it.
 
 use crate::modules::fetch;
-use jiff::{SignedDuration, Timestamp};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,12 @@ const SCHEDULE_FOR: Duration = Duration::from_secs(3600);
 
 /// A game that started longer ago than this is over, whatever ESPN says.
 const LONGEST: SignedDuration = SignedDuration::from_hours(24);
+
+/// Games this close to now are handed on, so that the right ones show after midnight without a new answer.
+const NEAR: SignedDuration = SignedDuration::from_hours(36);
+
+/// ESPN goes by the days on the East Coast.
+const ZONE: &str = "America/New_York";
 
 /// Short names for leagues, with ESPN's own and what its scoreboard needs to list every game.
 const LEAGUES: &[(&str, &str, &str)] = &[
@@ -43,8 +50,6 @@ pub struct Team {
     agent: Agent,
     league: &'static (&'static str, &'static str, &'static str),
     code: String,
-    keep: SignedDuration,
-    ahead: SignedDuration,
     schedule: Option<(Instant, Vec<Game>)>,
 }
 
@@ -53,8 +58,8 @@ pub struct Game {
     pub id: String,
     pub league: &'static str,
     pub start: Timestamp,
-    /// Some games have a day before they have a time.
-    pub time_known: bool,
+    /// The day of a game that has no time yet.
+    pub day: Option<Date>,
     pub state: State,
     /// ESPN's words for it, like "9:59 - 1st" or "Final/OT".
     pub detail: String,
@@ -192,11 +197,18 @@ impl RawEvent {
             won: side.winner == Some(true),
             logo: None,
         });
+        let strange = |e| format!("ESPN sent a strange date: {e}");
+        let start: Timestamp = self.date.parse().map_err(strange)?;
+        // Such a game is listed at midnight.
+        let day = match self.time_valid {
+            Some(false) => Some(start.in_tz(ZONE).map_err(strange)?.date()),
+            _ => None,
+        };
         Ok(Some(Game {
             id: self.id,
             league,
-            start: (self.date.parse()).map_err(|e| format!("ESPN sent a strange date: {e}"))?,
-            time_known: self.time_valid != Some(false),
+            start,
+            day,
             state,
             detail: status.short_detail,
             sides: sides.collect(),
@@ -210,6 +222,14 @@ fn games(events: Events, league: &'static str) -> Result<Vec<Game>, String> {
 }
 
 impl Game {
+    /// Whether it is on the day of `now`. One that goes on past midnight still counts.
+    pub fn is_today(&self, now: &ZonedDateTime) -> bool {
+        let start = self.start.to_zoned_datetime(now.time_zone().clone());
+        let since = now.timestamp().duration_since(self.start);
+        let on = self.state == State::On && !since.is_negative() && since < LONGEST;
+        on || self.day.unwrap_or(start.date()) == now.date()
+    }
+
     /// Whether the scoreboard knows more about it than a schedule from a while ago.
     fn may_be_on(&self, now: Timestamp) -> bool {
         let since = now.duration_since(self.start);
@@ -230,33 +250,9 @@ impl Game {
     }
 }
 
-/// The game that matters most now: one that is on, then one that ended lately, then the next one.
-fn pick(
-    games: &[Game],
-    now: Timestamp,
-    keep: SignedDuration,
-    ahead: SignedDuration,
-) -> Option<&Game> {
-    let since = |game: &Game| now.duration_since(game.start);
-    let on = |game: &&Game| game.state == State::On && since(game) < LONGEST;
-    let lately = |game: &&Game| {
-        let done = matches!(game.state, State::Over | State::Off);
-        done && !since(game).is_negative() && since(game) < keep
-    };
-    let next = |game: &&Game| {
-        // A game can start late, and one without a time is listed at midnight.
-        game.state == State::Before && since(game) < LONGEST && -since(game) < ahead
-    };
-    games
-        .iter()
-        .find(on)
-        .or_else(|| games.iter().rfind(lately))
-        .or_else(|| games.iter().find(next))
-}
-
 impl Team {
     /// `team` is a league and ESPN's code or number for the team, like "nba/ny".
-    pub fn new(team: &str, keep: SignedDuration, ahead: SignedDuration) -> Result<Self, String> {
+    pub fn new(team: &str) -> Result<Self, String> {
         let (name, code) = team
             .split_once('/')
             .filter(|(_, code)| !code.is_empty() && code.chars().all(|c| c.is_ascii_alphanumeric()))
@@ -275,29 +271,26 @@ impl Team {
             agent: fetch::agent(),
             league,
             code: code.to_lowercase(),
-            keep,
-            ahead,
             schedule: None,
         })
     }
 
-    /// The game to show, if there is one near enough. `name` is the section to name in messages.
-    pub fn fetch(&mut self, name: &str) -> Result<Option<Game>, String> {
+    /// The games around now, in order. `name` is the section to name in messages.
+    pub fn fetch(&mut self, name: &str) -> Result<Vec<Game>, String> {
         let now = Timestamp::now();
         let old = |(at, _): &(Instant, _)| at.elapsed() >= SCHEDULE_FOR;
         if self.schedule.as_ref().is_none_or(old) {
             self.schedule = Some((Instant::now(), self.season()?));
         }
-        let (_, mut games) = self.schedule.clone().expect("it was read above");
+        let (_, games) = self.schedule.as_ref().expect("it was read above");
+        let near = |game: &&Game| now.duration_since(game.start).abs() < NEAR;
+        let mut games: Vec<_> = games.iter().filter(near).cloned().collect();
         for game in games.iter_mut().filter(|game| game.may_be_on(now)) {
             if let Some(newer) = self.scoreboard(game)? {
                 game.update(newer);
             }
         }
-        let Some(mut game) = pick(&games, now, self.keep, self.ahead).cloned() else {
-            return Ok(None);
-        };
-        for side in &mut game.sides {
+        for side in games.iter_mut().flat_map(|game| &mut game.sides) {
             let Some(link) = &side.logo_link else {
                 continue;
             };
@@ -306,7 +299,7 @@ impl Team {
                 Err(e) => eprintln!("mantel: [{name}] no logo for {}: {e}", side.name),
             }
         }
-        Ok(Some(game))
+        Ok(games)
     }
 
     fn season(&self) -> Result<Vec<Game>, String> {
@@ -331,8 +324,7 @@ impl Team {
 
     fn scoreboard(&self, game: &Game) -> Result<Option<Game>, String> {
         let (name, path, more) = self.league;
-        // ESPN files a game under its day on the East Coast.
-        let day = game.start.in_tz("America/New_York");
+        let day = game.start.in_tz(ZONE);
         let day = day.map_err(|e| e.to_string())?.strftime("%Y%m%d");
         let link = format!("{SITE}/{path}/scoreboard?dates={day}{more}");
         let events = self
@@ -389,8 +381,6 @@ impl Team {
 pub mod tests {
     use super::*;
 
-    const HOUR: SignedDuration = SignedDuration::from_hours(1);
-
     fn event(id: &str, date: &str, state: &str, completed: bool, scores: [&str; 2]) -> String {
         format!(
             r#"{{"id": "{id}", "date": "{date}", "competitions": [{{
@@ -440,20 +430,48 @@ pub mod tests {
     }
 
     #[test]
-    fn the_game_that_matters_is_picked() {
+    fn only_games_of_today_count() {
         let mut games = season();
-        let picked = |games: &[Game], now: &str, ahead: i32| {
-            let now = format!("2026-12-{now}:00Z").parse().unwrap();
-            pick(games, now, HOUR * 18, HOUR * ahead).map(|game| game.id.clone())
+        let today = |games: &[Game], now: &str| -> Vec<String> {
+            let now = now.parse().unwrap();
+            let games = games.iter().filter(|game| game.is_today(&now));
+            games.map(|game| game.id.clone()).collect()
         };
-        assert_eq!(picked(&games, "20T10:00", 168).as_deref(), Some("old"));
-        assert_eq!(picked(&games, "21T10:00", 168).as_deref(), Some("tonight"));
-        assert_eq!(picked(&games, "21T10:00", 24), None);
-        assert_eq!(picked(&games, "22T10:00", 168).as_deref(), Some("off"));
-        assert_eq!(picked(&games, "24T00:45", 168).as_deref(), Some("tonight"));
+        // Half past midnight in UTC is still the evening before in New York.
+        assert_eq!(
+            today(&games, "2026-12-23T00:00[America/New_York]"),
+            ["tonight"]
+        );
+        assert_eq!(
+            today(&games, "2026-12-23T23:59[America/New_York]"),
+            ["tonight"]
+        );
+        assert!(today(&games, "2026-12-24T00:00[America/New_York]").is_empty());
+        assert_eq!(today(&games, "2026-12-24T12:00[Europe/Paris]"), ["tonight"]);
+        assert_eq!(today(&games, "2026-12-19T12:00[America/New_York]"), ["old"]);
+        assert_eq!(today(&games, "2026-12-21T12:00[America/New_York]"), ["off"]);
+
         games[2].state = State::On;
-        assert_eq!(picked(&games, "24T02:00", 168).as_deref(), Some("tonight"));
-        assert_eq!(picked(&games, "25T02:00", 168).as_deref(), Some("next"));
+        assert_eq!(
+            today(&games, "2026-12-24T00:30[America/New_York]"),
+            ["tonight"]
+        );
+        assert!(today(&games, "2026-12-24T22:00[America/New_York]").is_empty());
+        games[3].start = "2026-12-24T01:00:00Z".parse().unwrap();
+        assert_eq!(
+            today(&games, "2026-12-23T12:00[America/New_York]"),
+            ["tonight", "next"]
+        );
+    }
+
+    #[test]
+    fn a_game_without_a_time_keeps_its_day() {
+        let event = event("x", "2026-12-26T05:00Z", "pre", false, ["", ""]);
+        let event = event.replacen('{', r#"{"timeValid": false, "#, 1);
+        let game = read(&[event]).remove(0);
+        let today = |now: &str| game.is_today(&now.parse().unwrap());
+        assert!(today("2026-12-26T12:00[America/Los_Angeles]"));
+        assert!(!today("2026-12-25T22:00[America/Los_Angeles]"));
     }
 
     #[test]

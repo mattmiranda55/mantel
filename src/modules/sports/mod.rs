@@ -1,11 +1,11 @@
-//! `[sports]`: the game that is on, the last score or the next game of each team.
+//! `[sports]`: today's games of each team.
 
 mod espn;
 
 use super::fetch::Fetch;
 use super::{
-    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, duration,
-    next_midnight, problem, settings, twelve, white, yes,
+    Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, next_midnight, problem,
+    settings, twelve, white, yes,
 };
 use crate::words::Words;
 use espn::{Game, Side, State, Team};
@@ -31,12 +31,6 @@ const EVERY: Duration = Duration::from_secs(60);
 #[serde(deny_unknown_fields)]
 struct Settings {
     teams: Vec<String>,
-    /// How long a score stays, from the start of the game.
-    #[serde(default = "most_of_a_day")]
-    keep: String,
-    /// Leaves out games that are further away than this.
-    #[serde(default = "week")]
-    ahead: String,
     #[serde(default = "yes")]
     logos: bool,
     /// Shows the teams' names. Without them, a team that has no logo still gets its name.
@@ -50,17 +44,9 @@ struct Settings {
     color: String,
 }
 
-fn most_of_a_day() -> String {
-    "18h".into()
-}
-
-fn week() -> String {
-    "168h".into()
-}
-
 struct Shown {
     team: Option<Team>,
-    fetch: Option<Fetch<Option<Game>>>,
+    fetch: Option<Fetch<Vec<Game>>>,
 }
 
 struct Sports {
@@ -74,7 +60,7 @@ struct Sports {
     /// By file and by width in pixels.
     drawn: RefCell<HashMap<(PathBuf, u32), Image>>,
     now: ZonedDateTime,
-    /// Midnight, when "Tomorrow" turns into "Today".
+    /// Midnight, when other games are today's.
     changes_at: i64,
 }
 
@@ -86,11 +72,9 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     if !s.logos && !s.names {
         return Err("there is nothing to show with logos and names off".into());
     }
-    let keep = duration("keep", &s.keep)?;
-    let ahead = duration("ahead", &s.ahead)?;
     let teams = s.teams.iter().map(|team| {
         Ok(Shown {
-            team: Some(Team::new(team, keep, ahead)?),
+            team: Some(Team::new(team)?),
             fetch: None,
         })
     });
@@ -138,7 +122,7 @@ impl Module for Sports {
         let mut games: Vec<&Game> = Vec::new();
         for game in fetches().flat_map(|f| &f.value).flatten() {
             // Two of the teams can play each other.
-            if games.iter().all(|shown| shown.id != game.id) {
+            if game.is_today(&self.now) && games.iter().all(|shown| shown.id != game.id) {
                 games.push(game);
             }
         }
@@ -235,11 +219,9 @@ impl Sports {
 
     fn starts(&self, game: &Game, words: &Words) -> String {
         let start = game.start.to_zoned_datetime(self.now.time_zone().clone());
-        let day = day_name(start.date(), self.now.date(), words);
-        if game.time_known {
-            format!("{day} {}", words.time(self.time_format, &start))
-        } else {
-            day
+        match game.day {
+            Some(_) => words.today.into(),
+            None => format!("{} {}", words.today, words.time(self.time_format, &start)),
         }
     }
 }
@@ -253,7 +235,7 @@ mod tests {
         let try_build = |section: &str| build(section.parse().unwrap()).err();
         let teams = "teams = ['nba/ny', 'ncaab/151']\n";
         assert_eq!(try_build(teams), None);
-        let full = "keep = '6h'\nahead = '48h'\nlogos = false\nleague = false\nhours = 24";
+        let full = "logos = false\nleague = false\nhours = 24";
         assert_eq!(try_build(&format!("{teams}{full}")), None);
         for (bad, says) in [
             ("teams = []", "empty"),
@@ -268,10 +250,5 @@ mod tests {
         assert_eq!(try_build(&format!("{teams}names = false")), None);
         let neither = format!("{teams}names = false\nlogos = false");
         assert!(try_build(&neither).unwrap().contains("nothing to show"));
-        assert!(
-            try_build(&format!("{teams}keep = 'x'"))
-                .unwrap()
-                .contains("keep")
-        );
     }
 }

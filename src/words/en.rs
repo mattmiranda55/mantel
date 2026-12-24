@@ -40,7 +40,7 @@ pub static EN: Words = Words {
 
     no_events: "No events",
     untitled: "Untitled event",
-    no_games: "No games soon",
+    no_games: "No games today",
 
     just_now: "now",
     minutes_ago: Count("{} minute ago", "{} minutes ago"),

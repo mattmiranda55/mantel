@@ -307,8 +307,8 @@ calendars = [
 ]
 ```
 
-**Sports.** For each team the game that is on, then its last score, then its next game. Scores come from ESPN, which has
-no official API, so they can stop working without notice.
+**Sports.** Today's games of your teams, with the score. It comes from ESPN, which has no official API, so it can stop working
+without notice.
 
 ```toml
 [sports]

@@ -40,7 +40,7 @@ pub static NL: Words = Words {
 
     no_events: "Geen afspraken",
     untitled: "Afspraak zonder titel",
-    no_games: "Binnenkort geen wedstrijden",
+    no_games: "Vandaag geen wedstrijden",
 
     just_now: "zojuist",
     minutes_ago: Count("{} minuut geleden", "{} minuten geleden"),

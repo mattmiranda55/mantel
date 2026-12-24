@@ -125,7 +125,7 @@ location in them. Mask those before printing anything from there.
   non-commercial use only, and its license asks for the credit under the forecast.
 - Feed links can hold a login or a key, so `news` only logs their host.
 - ESPN's `site.api.espn.com` is undocumented, so only `sports/espn.rs` knows about it. A team's schedule
-  says which game matters and its scoreboard has the live score. College basketball teams need their
+  says which games are today and its scoreboard has the live score. College basketball teams need their
   number, not their letters.
 - `calcard` expands repeating events. `prepare` in `calendar/ics.rs` works around four faults in it, so
   rerun those tests when bumping it.
