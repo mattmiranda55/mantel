@@ -5,9 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 port=8097
+web=
 folder=$(mktemp -d)
 # faketime runs the server as a child of its own.
-trap 'pkill -P "$web" || true; rm -rf "$folder"' EXIT
+trap '[ -z "$web" ] || pkill -P "$web" || true; rm -rf "$folder"' EXIT
 export TZ=America/New_York FAKETIME_DONT_FAKE_MONOTONIC=1
 
 cargo build --locked

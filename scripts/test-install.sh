@@ -16,6 +16,8 @@ stand_in() {
 }
 stand_in uname <<<'#!/bin/sh
 [ "$1" = -m ] && echo "$ARCH" || echo Linux'
+stand_in getconf <<<'#!/bin/sh
+echo "${BITS:-64}"'
 stand_in id <<<'#!/bin/sh
 echo 1000'
 stand_in systemctl <<<'#!/bin/sh
@@ -141,6 +143,7 @@ home v0.1.0
 echo damage >>"$root/web/v0.2.0/mantel-aarch64-linux.tar.gz"
 expect v0.1.0 "the download is damaged"
 expect v0.1.0 "64-bit Raspberry Pi OS" ARCH=armv7l
+expect v0.1.0 "64-bit Raspberry Pi OS" BITS=32
 echo "[]" >"$root/web/list"
 expect v0.1.0 "there are no releases yet"
 rm "$root/web/list"

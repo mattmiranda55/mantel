@@ -23,10 +23,10 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
   `uninstall`, `page`, `screen`, `say`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
-  readable only by its owner. `config export` prints a copy with URLs, keys and location removed.
+  readable only by its owner. `config export` prints a copy without links, keys, locations, texts and commands.
 - **Live reload:** a bad edit shows the errors and keeps the last working layout. `src/mistakes.rs` words them and
   finds their lines. A module's error names its setting, because that is how the line is found. Never put the value of
-  a private setting in one.
+  a private setting in one, except the path of a file or folder that can't be read.
 - **Free placement:** every module has a position, size, anchor and layer, in px or %. Multiple pages.
 - **Everything on screen is a module.** Each has a folder in `src/modules/` and its own section in the
   config. `[modules] enabled` lists the ones that are on, and a section can stay while its module is

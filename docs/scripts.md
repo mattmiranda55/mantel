@@ -8,7 +8,8 @@ The `script` module shows what a command prints. Each recipe here goes into `~/.
 enabled = ["clock", "script.temperature"]
 ```
 
-`mantel config export` hides commands, so a key in one stays private. The README has the module's other settings.
+`mantel config export` hides commands, and a key in one stays private as long as the command doesn't print it. If a command
+fails, the last line of its errors is on the screen and in the log. [Settings](settings.md#script) has the module's others.
 
 Text between `'''` can hold quotes and more than one line. If a command gets long, put it in a file such as
 `~/bin/trains.sh` and use `command = "sh ~/bin/trains.sh"`.

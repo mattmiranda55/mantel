@@ -48,8 +48,11 @@ main() {
     case $arch in
     aarch64) ;;
     x86_64) only_pi=". Up to v0.1.0-beta.2 it was only for the Raspberry Pi" ;;
-    *) fail "this needs a 64-bit Raspberry Pi OS, or a PC with 64-bit Linux" ;;
+    *) arch= ;;
     esac
+    # A 32-bit Raspberry Pi OS can have a 64-bit kernel.
+    [ -n "$arch" ] && [ "$(getconf LONG_BIT)" = 64 ] ||
+        fail "this needs a 64-bit Raspberry Pi OS, or a PC with 64-bit Linux"
     [ "$(id -u)" != 0 ] || fail "run this without sudo, as the user who logs in to the desktop"
 
     local version installed folder file link

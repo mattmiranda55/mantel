@@ -997,6 +997,19 @@ Read a service's terms before using it, and write in the README what it asks for
 be used this way, don't use it. Improving what is there counts as an idea too: fewer lines, clearer messages, tests for what
 isn't covered. If nothing good is left, stop there and write the final report. Don't build filler.
 
+What MagicMirror's own modules can do and mantel can't, and what its users add most, best first:
+
+- **A time zone for any module.** For families and teams in two places, who want a second clock. MagicMirror's clock has it.
+- **Wind, humidity and the UV index** beside the weather now. For cyclists, gardeners and sailors. MagicMirror's weather has them.
+- **Events that stay out of the calendar, and calendars from a file.** For people whose shared or work calendar is full of
+  things that nobody needs on a wall. MagicMirror calls it `excludedEvents`.
+- **Texts for the time of day.** For people who miss MagicMirror's `compliments`: "Good morning" only shows in the morning.
+- **Headlines that stay out, and the text under a headline.** For parents, and for people who avoid a topic. MagicMirror calls
+  it `prohibitedWords` and `showDescription`.
+- **A clock with hands.** For children who learn the time, and people who like it better. MagicMirror's clock has it.
+- **A line that says when there is a new release of mantel.** For everyone who never looks at GitHub. MagicMirror has
+  `updatenotification`.
+
 ## Not for this session
 
 - **The first start on a new Pi takes almost four minutes**, while the graphics driver compiles shaders. Working on it

@@ -42,7 +42,7 @@ language = "de"
 | `card` | `"#141618"` | The color of the boxes that `card = true` draws. |
 | `card_border` | `"#24272b"` | The color of their edges. |
 | `language` | `"en"` | The language of the screen: `"en"`, `"de"`, `"es"`, `"fr"`, `"it"`, `"nl"` or `"pt"`. Commands and messages stay in English. |
-| `stats` | `false` | Shows frames per second, CPU, memory and temperature in a corner, and logs them once a minute. |
+| `stats` | `false` | Shows frames per second, CPU, memory and temperature in a corner, and logs them about once a minute. `fps` needs a `flip-clock`. |
 
 ## pages
 
@@ -108,7 +108,7 @@ title = "TODAY"
 | `anchor` | `"center"` | Which point of it sits at `x` and `y`: `"center"`, `"top-left"`, `"top"`, `"top-right"`, `"left"`, `"right"`, `"bottom-left"`, `"bottom"` or `"bottom-right"`. |
 | `layer` | `0` | A higher layer is drawn over a lower one. It can be negative. |
 | `font` | | A TTF or OTF file, as under `[screen]`. |
-| `width` | | Its width, in pixels or as part of the screen's width. Without it, a module is as wide as what it shows. |
+| `width` | | Its width, in pixels or as part of the screen's width. Without it, lists get a width that goes with their `size`, `news` takes 80% of the screen, and the others are as wide as what they show. |
 | `card` | `false` | Draws a box behind it. |
 | `title` | | A heading over it. |
 
@@ -548,7 +548,7 @@ show = ["temperature", "memory", "address"]
 | `units` | `"imperial"` | Or `"metric"`. |
 | `color` | `"#ffffff"` | |
 
-`memory` is what is in use, and `disk` what is free. A dash means that this machine doesn't have it. It looks once a
+`memory` is what is in use, and `disk` what is free. A dash means that there is nothing to read, such as no network. It looks once a
 minute.
 
 ## script

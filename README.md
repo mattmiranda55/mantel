@@ -4,8 +4,8 @@ A customizable always-on dashboard for the Raspberry Pi and other Linux machines
 [Rune](https://github.com/anomalyco/rune).
 
 It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
-scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text and
-the output of your own scripts.
+scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, QR codes, your own text the
+Pi's own temperature and memory, and the output of your own scripts.
 
 ![Weather, events and games over a large clock, with a headline below](docs/images/family.png)
 
@@ -331,7 +331,7 @@ every = "1m"
 ```
 
 `mantel config export` prints your config without what is private, to show it to other people. It leaves out links, keys,
-places, texts and commands.
+locations, texts and commands, and keeps titles, labels and the names of pages.
 
 ## Changes and mistakes
 
