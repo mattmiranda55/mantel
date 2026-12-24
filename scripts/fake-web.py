@@ -185,26 +185,60 @@ def alert(event, severity, onset, ends, expires):
 TEAMS = ["Owls", "Foxes", "Herons", "Badgers", "Otters", "Ravens Hill", "Lynxes", "Moles"]
 
 
-def logo(index):
-    """A colored disc with a hole, as a PNG."""
-    size = 128
-    color = colorsys.hls_to_rgb(index / len(TEAMS), 0.6, 0.6)
-    color = bytes(int(part * 255) for part in color)
-    lines = b""
-    for y in range(size):
-        lines += b"\0"
-        for x in range(size):
-            far = math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5)
-            shown = size * (0.12 + index * 0.03) < far < size / 2
-            lines += color + (b"\xff" if shown else b"\0")
+def png(wide, high, lines):
+    """A PNG of lines of red, green, blue and alpha."""
 
     def chunk(kind, data):
         check = struct.pack(">I", zlib.crc32(kind + data))
         return struct.pack(">I", len(data)) + kind + data + check
 
-    head = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    parts = chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b"")
+    head = struct.pack(">IIBBBBB", wide, high, 8, 6, 0, 0, 0)
+    data = zlib.compress(b"".join(b"\0" + line for line in lines))
+    parts = chunk(b"IHDR", head) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
     return b"\x89PNG\r\n\x1a\n" + parts
+
+
+RAIN = [(0.35, "4a62a8"), (0.5, "50b4a0"), (0.68, "14be28"), (0.86, "0a7814"), (0.97, "ffd200")]
+
+
+def radar(query):
+    """A band of rain that moves to the east, for the radar of weather.gov."""
+    if query["request"][0] == "GetCapabilities":
+        now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+        times = [now - timedelta(minutes=2 * i) for i in range(60, 0, -1)]
+        times = ",".join(f"{time:%Y-%m-%dT%H:%M:%S}.000Z" for time in times)
+        return f'<Dimension name="time" default="">{times}</Dimension>'
+    wide, high = int(query["width"][0]), int(query["height"][0])
+    time = datetime.fromisoformat(query["time"][0])
+    moved = (time.timestamp() / 60) % 60 / 300
+    lines = []
+    for y in range(high):
+        line = b""
+        for x in range(wide):
+            left, top = x / wide - moved, y / high
+            wave = math.sin(9 * left + 5 * top) + math.sin(17 * top - 6 * left) / 2
+            wave += math.sin(31 * left + 3) * math.sin(27 * top) / 2
+            rain = 1.1 - 3 * abs(left + top / 2 - 0.55) + wave / 8
+            color = next((c for least, c in reversed(RAIN) if rain >= least), None)
+            line += bytes.fromhex(color) + b"\xff" if color else bytes(4)
+        lines.append(line)
+    return png(wide, high, lines)
+
+
+def logo(index):
+    """A colored disc with a hole, as a PNG."""
+    size = 128
+    color = colorsys.hls_to_rgb(index / len(TEAMS), 0.6, 0.6)
+    color = bytes(int(part * 255) for part in color)
+    lines = []
+    for y in range(size):
+        line = b""
+        for x in range(size):
+            far = math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5)
+            shown = size * (0.12 + index * 0.03) < far < size / 2
+            line += color + (b"\xff" if shown else b"\0")
+        lines.append(line)
+    return png(size, size, lines)
 
 
 def games(path):
@@ -377,6 +411,8 @@ def answer(host, path, query):
         return [{"tag_name": "v9.0.0", "prerelease": False}]
     if host == "api.weather.gov":
         return weather_gov(path, query)
+    if host == "opengeo.ncep.noaa.gov":
+        return radar(query)
     if host == "site.api.espn.com":
         return games(path)
     if host == "logos.test":

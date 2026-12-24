@@ -259,6 +259,33 @@ days = 0
 warnings = true
 ```
 
+## radar
+
+A map of the rain and snow around a place. `size` is its height.
+
+```toml
+[radar]
+x = "78%"
+y = "50%"
+size = "50%"
+latitude = 38.8895
+longitude = -77.0353
+```
+
+| Setting | Default | |
+|---|---|---|
+| `latitude`, `longitude` | | The middle of the map. |
+| `source` | `"weather.gov"` | Covers the United States. `"rainviewer"` covers the parts of the world that have a radar. |
+| `across` | `"300 km"` | How far it is from one side of the map to the other: 50 to 3000 km, or in miles, like `"200 miles"`. |
+| `shape` | `"1:1"` | Width to height. |
+| `loop` | `false` | Plays the last hour again and again, in steps of ten minutes. |
+| `towns` | `true` | |
+| `time` | `true` | When the picture is from. |
+| `hours` | `12` | Or `24`, for that time. |
+
+It looks for new pictures every five minutes. They fade once they are half an hour old, because the network or the
+source is down. The map itself is part of mantel and needs no network.
+
 ## air
 
 `size` is the height of the number.

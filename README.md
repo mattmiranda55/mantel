@@ -3,7 +3,7 @@
 A customizable always-on dashboard for the Raspberry Pi and other Linux machines, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is in beta. The modules are three clocks, the date, weather, news headlines, calendars, sports
+It is in beta. The modules are three clocks, the date, weather, a rain radar, news headlines, calendars, sports
 scores, pictures, air quality, the sun and moon, countdowns, to-do lists, Home Assistant, what is playing, Claude or ChatGPT, QR codes,
 your own text, the Pi's own temperature and memory, and the output of your own scripts.
 
@@ -251,6 +251,19 @@ hours = 6                 # none unless you set it
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mantel rounds the numbers and works out each
 day's high, low and icon from the hourly forecast. Open-Meteo is free for non-commercial use, up to 10,000
 requests a day. Mantel makes about 144. Neither source needs a key.
+
+**Rain radar.** Where it rains and snows around you.
+
+```toml
+[radar]
+latitude = 38.8895
+longitude = -77.0353
+# source = "rainviewer"   # outside the United States
+# loop = true             # play the last hour
+```
+
+The pictures come from the National Weather Service, or from [RainViewer](https://www.rainviewer.com/), which is free for
+personal and educational use. Made with [Natural Earth](https://www.naturalearthdata.com/).
 
 **Air quality.** The index of the United States or of the EU.
 

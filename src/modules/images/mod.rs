@@ -147,7 +147,8 @@ fn source(s: &Settings) -> Result<Source, String> {
         .map(|bucket| Source::Bucket(Box::new(bucket)))
 }
 
-fn ratio(shape: &str) -> Option<f32> {
+/// Reads a shape like "16:9" as its width for a height of 1.
+pub fn ratio(shape: &str) -> Option<f32> {
     let (w, h) = shape.split_once(':')?;
     let ratio = w.trim().parse::<f32>().ok()? / h.trim().parse::<f32>().ok()?;
     (ratio.is_finite() && ratio > 0.0).then_some(ratio)

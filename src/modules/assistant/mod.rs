@@ -287,7 +287,7 @@ impl Assistant {
         let now_ms = cx.now.timestamp().as_millisecond();
         let ear = self.ear.as_ref()?;
         self.pictures.get_or_insert_with(|| {
-            ["#ffffff", "#ff453a"].map(|c| Drawing::new(microphone(c), cx.waker))
+            ["#ffffff", "#ff453a"].map(|c| Drawing::new(microphone(c).into_bytes(), cx.waker))
         });
         if std::mem::take(&mut self.tapped) {
             self.notice = None;
@@ -385,7 +385,7 @@ impl Assistant {
     /// One of the pictures, with words next to it.
     fn microphone(&self, picture: usize, what: &str, size: f32, look: &Look) -> El {
         let pictures = self.pictures.as_ref();
-        let picture = pictures.map(|all| all[picture].view(size * 1.2, look.scale));
+        let picture = pictures.map(|all| all[picture].view([size * 1.2; 2], look.scale));
         let line = row()
             .items_center()
             .gap(size * 0.4)

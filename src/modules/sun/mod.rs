@@ -83,7 +83,10 @@ impl Shown {
         Ok(Self {
             sun: sun::day(place, date, zone)?,
             phase: sun::moon_phase(date, zone)?,
-            moon: Drawing::new(moon::svg(angle, place.latitude < 0.0), cx.waker),
+            moon: Drawing::new(
+                moon::svg(angle, place.latitude < 0.0).into_bytes(),
+                cx.waker,
+            ),
             now,
         })
     }
@@ -143,7 +146,7 @@ impl Module for Sun {
             row()
                 .items_center()
                 .gap(h * 0.5)
-                .child(shown.moon.view(side, look.scale))
+                .child(shown.moon.view([side, side], look.scale))
                 .child(write(words.moon[shown.phase].into()).truncate().min_w(0.0))
         });
         let all = col().gap(h * 0.35);

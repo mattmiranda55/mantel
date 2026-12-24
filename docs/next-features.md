@@ -1056,6 +1056,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | `assistant` with `voice` | Ask across a room with a USB microphone, with music on as well, and with each way to get text | stop listening after the question, and understand it |
 | `assistant` with `voice` | whisper.cpp as `voice_command` with a `flip-clock` on the page | flip at 60 fps meanwhile |
 | `home-assistant`, `now-playing` | Tap a real light, a scene and a player | switch within a second, and show the new state soon after |
+| `radar` with `loop = true` | On a page with a `flip-clock`, for a few hours | flip at 60 fps, and leave the CPU and memory about where they were |
 | Touch | On a touchscreen: swipe both ways, tap `news`, and tap a screen that `mantel screen off` turned off | turn the page, go to the next headline, and turn the screen on for a minute |
 | `assistant` | `mantel ask "How far away is the moon?"` with a real key, for each service, with and without `web = true` | answer within half a minute, with its websites if it searched |
 | Update | `mantel update` from beta.2 to the next release | work, with the new file next to the old one |

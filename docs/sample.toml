@@ -16,7 +16,7 @@ every = "20s"             # how long each page stays
 enabled = ["flip-clock", "analog-clock", "date", "date.tokyo", "clock.paris", "sun", "countdown"]
 
 [pages.weather]
-enabled = ["weather", "weather.alert", "air"]
+enabled = ["weather", "weather.alert", "radar", "air"]
 weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 from = "00:00"            # `from` and `to` show a page only between these times
 to = "23:59"
@@ -170,10 +170,26 @@ current = false
 days = 0
 warnings = true
 
+# Where it rains.
+[radar]
+x = "78%"
+y = "20%"
+size = "58%"
+anchor = "top"
+latitude = 38.8895        # the middle of the map
+longitude = -77.0353
+source = "weather.gov"    # or "rainviewer" outside the United States
+across = "300 km"         # or "200 miles", from one side to the other
+shape = "1:1"
+loop = false              # true plays the last hour, again and again
+towns = true
+time = true               # when the picture is from
+hours = 12
+
 [air]
 x = "78%"
-y = "40%"
-size = "14%"
+y = "88%"
+size = "9%"
 latitude = 38.8895        # your location
 longitude = -77.0353
 scale = "us"              # or "eu"

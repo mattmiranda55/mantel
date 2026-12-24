@@ -17,6 +17,7 @@ pub mod images;
 pub mod news;
 pub mod now_playing;
 pub mod qr;
+pub mod radar;
 pub mod script;
 pub mod sports;
 pub mod sun;
@@ -55,6 +56,7 @@ pub const KINDS: &[Kind] = &[
     countdown::KIND,
     todo::KIND,
     air::KIND,
+    radar::KIND,
     sun::KIND,
     text::KIND,
     qr::KIND,

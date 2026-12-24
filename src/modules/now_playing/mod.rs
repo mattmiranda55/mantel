@@ -2,13 +2,12 @@
 
 mod player;
 
+use super::drawing::Drawing;
 use super::home_assistant::remote::Remote;
 use super::{Kind, Look, Module, Poll, Update, color, every_ms, problem, settings, white, yes};
 use player::{Players, Playing};
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, col, el, row, text};
+use rune::{Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
-use std::cell::RefCell;
-use std::sync::Arc;
 use toml::Table;
 
 pub const KIND: Kind = Kind {
@@ -44,21 +43,13 @@ fn ten_seconds() -> String {
     "10s".into()
 }
 
-/// A cover, and its width in pixels.
-struct Drawn {
-    cover: Arc<[u8]>,
-    width: u32,
-    image: Image,
-}
-
 struct NowPlaying {
     remote: Remote<Players>,
     artist: bool,
     album: bool,
     tap: bool,
     color: Color,
-    cache: Option<ImageCache>,
-    drawn: RefCell<Option<Drawn>>,
+    cover: Option<Drawing>,
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
@@ -74,8 +65,7 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
         album: s.album,
         tap: s.tap,
         color: color(&s.color)?,
-        cache: None,
-        drawn: RefCell::default(),
+        cover: None,
     }))
 }
 
@@ -83,40 +73,15 @@ impl NowPlaying {
     fn playing(&self) -> Option<&Playing> {
         self.remote.seen()?.as_ref()
     }
-
-    /// The cover, `side` points wide and high. There is none if it can't be drawn.
-    fn cover(&self, cover: &Arc<[u8]>, side: f32, scale: f32) -> Option<El> {
-        let width = (side * scale).round() as u32;
-        let mut drawn = self.drawn.borrow_mut();
-        let same = |drawn: &Drawn| drawn.cover == *cover && drawn.width == width;
-        if !drawn.as_ref().is_some_and(same) {
-            let cache = self.cache.as_ref().expect("the first poll makes the cache");
-            let image = cache.load_resized(cover.clone(), [side, side], scale, SurfaceFit::Fill);
-            // It would keep every cover.
-            cache.evict(image.id());
-            *drawn = Some(Drawn {
-                cover: cover.clone(),
-                width,
-                image,
-            });
-        }
-        let image = &drawn.as_ref().expect("it was just set").image;
-        let works = image.error().is_none();
-        works.then(|| {
-            el().size(side, side)
-                .radius(side * 0.08)
-                .pixels_fit(image.pixels(), SurfaceFit::Fill)
-        })
-    }
 }
 
 impl Module for NowPlaying {
     fn poll(&mut self, cx: &mut Poll) -> Update {
-        self.cache
-            .get_or_insert_with(|| ImageCache::new(cx.waker.clone()));
         let update = self.remote.poll(cx);
-        if self.playing().is_none_or(|playing| playing.cover.is_none()) {
-            self.drawn.take();
+        let playing = self.remote.seen().and_then(Option::as_ref);
+        let file = playing.and_then(|playing| playing.cover.as_ref());
+        if self.cover.as_ref().map(|cover| &cover.file) != file {
+            self.cover = file.map(|file| Drawing::new(file.clone(), cx.waker));
         }
         update
     }
@@ -153,8 +118,8 @@ impl Module for NowPlaying {
             .min_w(0.0)
             .child(line(&playing.title, h * 0.32))
             .children(under.map(|what| line(what, h * 0.23).opacity(0.6)));
-        let cover = playing.cover.as_ref();
-        let cover = cover.and_then(|cover| self.cover(cover, h, look.scale));
+        let cover = self.cover.as_ref().filter(|cover| !cover.is_broken());
+        let cover = cover.map(|cover| cover.view([h, h], look.scale).radius(h * 0.08));
         let shown = row()
             .w(look.width.unwrap_or(h * 5.0))
             .min_h(h)
