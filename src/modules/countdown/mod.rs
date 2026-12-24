@@ -1,6 +1,7 @@
 //! `[countdown]`: how long it is until a day or a time.
 
 use super::{Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, settings, white};
+use crate::words::{Words, fill};
 use jiff::civil::{self, DateTime};
 use jiff::{SignedDuration, ZonedDateTime};
 use rune::{Color, El, TextStyle, text};
@@ -120,23 +121,19 @@ impl Target {
     }
 }
 
-fn count(number: i64, unit: &str) -> String {
-    let s = if number == 1 { "" } else { "s" };
-    format!("{number} {unit}{s}")
-}
-
-fn say(left: &Left, name: &str) -> String {
+fn say(left: &Left, name: &str, words: &Words) -> String {
     let time = match *left {
         Left::Over => return String::new(),
-        Left::Today => return format!("{name} is today"),
-        Left::Days(days) => count(days.into(), "day"),
-        Left::Time(0, minutes) => count(minutes, "minute"),
-        Left::Time(hours, 0) => count(hours, "hour"),
+        Left::Today => return fill(words.is_today, name),
+        Left::Days(days) => words.days.of(days.into()),
+        Left::Time(0, minutes) => words.minutes.of(minutes),
+        Left::Time(hours, 0) => words.hours.of(hours),
         Left::Time(hours, minutes) => {
-            format!("{} {}", count(hours, "hour"), count(minutes, "minute"))
+            format!("{} {}", words.hours.of(hours), words.minutes.of(minutes))
         }
     };
-    format!("{time} until {name}")
+    let sentence = words.time_until.replace("{time}", &time);
+    sentence.replace("{name}", name)
 }
 
 impl Module for Countdown {
@@ -166,7 +163,7 @@ impl Module for Countdown {
     }
 
     fn view(&self, look: &Look) -> El {
-        let what = text(say(&self.left, &self.name))
+        let what = text(say(&self.left, &self.name, look.words))
             .font(TextStyle::new(look.size, 500.0).family(look.font))
             .color(self.color)
             .align(look.align);
@@ -180,6 +177,7 @@ impl Module for Countdown {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::EN;
     use rune::{Tx, Waker};
     use std::sync::Arc;
 
@@ -284,7 +282,7 @@ mod tests {
 
     #[test]
     fn it_reads_like_a_sentence() {
-        let say = |left: Left| say(&left, "Summer");
+        let say = |left: Left| say(&left, "Summer", &EN);
         assert_eq!(say(Left::Days(12)), "12 days until Summer");
         assert_eq!(say(Left::Days(1)), "1 day until Summer");
         assert_eq!(say(Left::Today), "Summer is today");

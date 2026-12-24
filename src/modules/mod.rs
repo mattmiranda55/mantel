@@ -16,6 +16,7 @@ pub mod sports;
 pub mod todo;
 pub mod weather;
 
+use crate::words::Words;
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan};
 use rune::{Align, Color, El, Family, TextStyle, Tx, Waker, text};
@@ -82,6 +83,8 @@ pub struct Look<'a> {
     /// How wide the module has to be, if its section says.
     pub width: Option<f32>,
     pub screen_w: f32,
+    /// In the language of the screen.
+    pub words: &'static Words,
 }
 
 pub struct Poll<'a> {
@@ -187,12 +190,12 @@ fn clock_format(hours: u8) -> Result<&'static str, String> {
 }
 
 /// Names a day from today on, like "Today", "Fri" or "Jan 5".
-fn day_name(date: Date, today: Date) -> String {
+fn day_name(date: Date, today: Date, words: &Words) -> String {
     let week = today.saturating_add(7.days());
     if date == today {
-        "Today".into()
+        words.today.into()
     } else if date == today.saturating_add(1.day()) {
-        "Tomorrow".into()
+        words.tomorrow.into()
     } else if today < date && date < week {
         date.strftime("%a").to_string()
     } else {
@@ -218,11 +221,12 @@ fn problem(name: &str, why: &str, look: &Look) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::EN;
 
     #[test]
     fn days_have_short_names() {
         let today = jiff::civil::date(2026, 12, 29);
-        let name = |days: i64| day_name(today.saturating_add(days.days()), today);
+        let name = |days: i64| day_name(today.saturating_add(days.days()), today, &EN);
         assert_eq!([name(0), name(1)], ["Today", "Tomorrow"]);
         assert_eq!([name(2), name(6)], ["Thu", "Mon"]);
         assert_eq!([name(7), name(-1)], ["Jan 5", "Dec 28"]);

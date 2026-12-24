@@ -34,7 +34,16 @@ pub struct Period {
     /// Counts wind and humidity. Only hours have it.
     pub feels_like: Option<f64>,
     pub sky: Option<Sky>,
-    pub words: String,
+    pub words: Description,
+}
+
+/// What the weather is like.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Description {
+    /// Open-Meteo's code for it.
+    Code(u16),
+    /// In the words of weather.gov.
+    Text(String),
 }
 
 pub struct Day<'a> {

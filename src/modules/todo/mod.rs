@@ -4,6 +4,7 @@ mod list;
 
 use super::fetch::Fetch;
 use super::{Kind, Look, Module, Poll, Update, Wake, color, problem, settings, white, whole_path};
+use crate::words::fill;
 use list::Item;
 use rune::{Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
@@ -114,9 +115,9 @@ impl Module for Todo {
             .collect();
         let more = items.len().saturating_sub(self.count);
         let last = match (items.len(), more) {
-            (0, _) => Some("Nothing to do".into()),
+            (0, _) => Some(look.words.nothing_to_do.into()),
             (_, 0) => None,
-            (_, more) => Some(format!("and {more} more")),
+            (_, more) => Some(fill(look.words.more, &more.to_string())),
         };
         let shown = items.into_iter().take(self.count).map(|item| {
             let circle = el().size(h * 0.62, h * 0.62).radius(h * 0.31);

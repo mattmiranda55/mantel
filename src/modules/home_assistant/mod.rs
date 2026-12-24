@@ -6,6 +6,7 @@ use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
 };
+use crate::words::Words;
 use api::{Api, Entity, State, Thing};
 use rune::{Color, El, TextStyle, col, el, row, text};
 use serde::Deserialize;
@@ -64,22 +65,23 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     }))
 }
 
-fn say(state: &State) -> &str {
+fn say<'a>(state: &'a State, words: &Words) -> &'a str {
+    let words = &words.home;
     match state {
         State::Text(text) => text,
-        State::Open => "Open",
-        State::Closed => "Closed",
-        State::Detected => "Detected",
-        State::Clear => "Clear",
-        State::Fine => "OK",
-        State::Locked => "Locked",
-        State::Unlocked => "Unlocked",
-        State::On => "On",
-        State::Off => "Off",
-        State::Home => "Home",
-        State::Away => "Away",
+        State::Open => words.open,
+        State::Closed => words.closed,
+        State::Detected => words.detected,
+        State::Clear => words.clear,
+        State::Fine => words.fine,
+        State::Locked => words.locked,
+        State::Unlocked => words.unlocked,
+        State::On => words.on,
+        State::Off => words.off,
+        State::Home => words.home,
+        State::Away => words.away,
         State::Unknown => "–",
-        State::Missing => "not found",
+        State::Missing => words.missing,
     }
 }
 
@@ -122,7 +124,7 @@ impl Module for Home {
         };
         let things = things.iter().map(|thing| {
             let faded = matches!(thing.state, State::Unknown | State::Missing);
-            let state = line(say(&thing.state)).max_w(width * 0.6);
+            let state = line(say(&thing.state, look.words)).max_w(width * 0.6);
             row()
                 .items_center()
                 .gap(h * 0.6)

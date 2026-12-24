@@ -7,6 +7,7 @@ use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, duration,
     problem, settings, twelve, white, yes,
 };
+use crate::words::Words;
 use espn::{Game, Side, State, Team};
 use jiff::ZonedDateTime;
 use rune::{Align, Color, El, Image, ImageCache, SurfaceFit, TextStyle, col, el, row, text};
@@ -148,7 +149,7 @@ impl Module for Sports {
             }
             let loaded = !self.teams.is_empty() && fetches().all(|f| f.value.is_some());
             let none = || {
-                self.text("No games soon", look.size * 0.32, look)
+                self.text(look.words.no_games, look.size * 0.32, look)
                     .opacity(0.6)
             };
             return el().children(loaded.then(none));
@@ -205,7 +206,7 @@ impl Sports {
     fn game(&self, game: &Game, look: &Look) -> El {
         let h = look.size;
         let status = match game.state {
-            State::Before => self.starts(game),
+            State::Before => self.starts(game, look.words),
             _ => game.detail.clone(),
         };
         let status = self.text(&status, h * 0.23, look).align(Align::End);
@@ -233,9 +234,9 @@ impl Sports {
             )
     }
 
-    fn starts(&self, game: &Game) -> String {
+    fn starts(&self, game: &Game, words: &Words) -> String {
         let start = game.start.to_zoned_datetime(self.now.time_zone().clone());
-        let day = day_name(start.date(), self.now.date());
+        let day = day_name(start.date(), self.now.date(), words);
         if game.time_known {
             format!("{day} {}", start.strftime(self.time_format))
         } else {

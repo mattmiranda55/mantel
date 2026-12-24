@@ -6,6 +6,7 @@ use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
 use crate::stats::{Flip, Meter, Sampler, Usage};
+use crate::words;
 use jiff::ZonedDateTime;
 use rune::{
     Align, App, AppSpec, Color, Cursor, Cx, El, Family, Key, KeyEvent, Live, TextStyle, Tx, Waker,
@@ -376,6 +377,7 @@ fn look<'a>(
         width: at.width.map(|width| width.of(w) - 2.0 * edge),
         align: align(at.anchor),
         screen_w: w,
+        words: &words::EN,
     }
 }
 

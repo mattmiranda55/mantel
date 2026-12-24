@@ -14,6 +14,7 @@ mod power;
 mod service;
 mod stats;
 mod update;
+mod words;
 
 fn main() {
     if let Err(e) = cli::main(rune::extra_args()) {

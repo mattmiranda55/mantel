@@ -9,7 +9,8 @@ use super::fetch::Fetch;
 use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, color, problem, settings, white, yes,
 };
-use forecast::{Day, Forecast, Period, Units};
+use crate::words::{Words, fill};
+use forecast::{Day, Description, Forecast, Period, Units};
 use icons::Icons;
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
@@ -228,8 +229,11 @@ impl Weather {
         let h = look.size;
         let feels = period.feels_like.map(degrees);
         let feels = feels.filter(|feels| *feels != degrees(period.temperature) && self.feels_like);
-        let feels = feels.map(|feels| format!("Feels like {feels}"));
-        let words = self.words.then(|| period.words.clone());
+        let feels = feels.map(|feels| fill(look.words.feels_like, &feels));
+        let words = self.words.then(|| match &period.words {
+            Description::Code(code) => look.words.weather(*code),
+            Description::Text(words) => words.clone(),
+        });
         let words: Vec<_> = words.into_iter().chain(feels).collect();
         let words = (!words.is_empty()).then(|| {
             self.text(words.join("  ·  "), h * 0.17, 500.0, look)
@@ -258,7 +262,7 @@ impl Weather {
         };
         row()
             .items_center()
-            .child(part(name(day, today)).grow(1.0))
+            .child(part(name(day, today, look.words)).grow(1.0))
             .children(self.icon(day.day, h * 0.36, look))
             .child(degree(degrees(day.day.temperature)))
             .children(self.lows.then(low))
@@ -271,7 +275,7 @@ impl Weather {
         let low = night.map(|night| small(degrees(night.temperature)).opacity(0.6));
         col()
             .items_center()
-            .child(small(name(day, today)).opacity(0.7))
+            .child(small(name(day, today, look.words)).opacity(0.7))
             .children(self.icon(day.day, h * 0.46, look))
             .child(
                 row()
@@ -288,9 +292,9 @@ impl Weather {
     }
 }
 
-fn name(day: &Day, today: Date) -> String {
+fn name(day: &Day, today: Date, words: &Words) -> String {
     if day.date == today {
-        "Today".into()
+        words.today.into()
     } else {
         day.date.strftime("%a").to_string()
     }

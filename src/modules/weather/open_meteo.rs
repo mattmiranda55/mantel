@@ -1,6 +1,6 @@
 //! Reads forecasts from Open-Meteo, which needs no key and covers the whole world.
 
-use super::forecast::{Forecast, Period, Sky, Units};
+use super::forecast::{Description, Forecast, Period, Sky, Units};
 use crate::modules::fetch;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -47,46 +47,17 @@ struct Hourly {
 }
 
 /// Reads a WMO weather code.
-fn sky(code: u16) -> Option<(Sky, &'static str)> {
+fn sky(code: u16) -> Option<Sky> {
     Some(match code {
-        0 => (Sky::Clear, "Clear"),
-        1 => (Sky::Clear, "Mostly clear"),
-        2 => (Sky::PartlyCloudy, "Partly cloudy"),
-        3 => (Sky::Cloudy, "Cloudy"),
-        45 => (Sky::Fog, "Fog"),
-        48 => (Sky::Fog, "Freezing fog"),
-        51 => (Sky::Rain, "Light drizzle"),
-        53 => (Sky::Rain, "Drizzle"),
-        55 => (Sky::Rain, "Heavy drizzle"),
-        56 => (Sky::Rain, "Light freezing drizzle"),
-        57 => (Sky::Rain, "Freezing drizzle"),
-        61 => (Sky::Rain, "Light rain"),
-        63 => (Sky::Rain, "Rain"),
-        65 => (Sky::Rain, "Heavy rain"),
-        66 => (Sky::Rain, "Light freezing rain"),
-        67 => (Sky::Rain, "Freezing rain"),
-        71 => (Sky::Snow, "Light snow"),
-        73 => (Sky::Snow, "Snow"),
-        75 => (Sky::Snow, "Heavy snow"),
-        77 => (Sky::Snow, "Snow grains"),
-        80 => (Sky::Rain, "Light showers"),
-        81 => (Sky::Rain, "Showers"),
-        82 => (Sky::Rain, "Heavy showers"),
-        85 => (Sky::Snow, "Light snow showers"),
-        86 => (Sky::Snow, "Heavy snow showers"),
-        95 => (Sky::Storm, "Thunderstorm"),
-        96 => (Sky::Storm, "Thunderstorm with light hail"),
-        97 => (Sky::Storm, "Heavy thunderstorm"),
-        99 => (Sky::Storm, "Thunderstorm with hail"),
+        0 | 1 => Sky::Clear,
+        2 => Sky::PartlyCloudy,
+        3 => Sky::Cloudy,
+        45 | 48 => Sky::Fog,
+        51 | 53 | 55..=57 | 61 | 63 | 65..=67 | 80..=82 => Sky::Rain,
+        71 | 73 | 75 | 77 | 85 | 86 => Sky::Snow,
+        95..=97 | 99 => Sky::Storm,
         _ => return None,
     })
-}
-
-fn sky_and_words(code: u16) -> (Option<Sky>, String) {
-    match sky(code) {
-        Some((sky, words)) => (Some(sky), words.into()),
-        None => (None, format!("Weather code {code}")),
-    }
 }
 
 impl Hourly {
@@ -116,7 +87,6 @@ impl Moment {
     }
 
     fn period(&self, seconds: i64, zone: &TimeZone) -> Result<Period, jiff::Error> {
-        let (sky, words) = sky_and_words(self.weather_code);
         Ok(Period {
             start: Timestamp::from_second(self.time)?,
             end: Timestamp::from_second(self.time + seconds)?,
@@ -124,8 +94,8 @@ impl Moment {
             daytime: self.is_day == 1,
             temperature: self.temperature_2m,
             feels_like: Some(self.apparent_temperature),
-            sky,
-            words,
+            sky: sky(self.weather_code),
+            words: Description::Code(self.weather_code),
         })
     }
 }
@@ -167,7 +137,6 @@ fn half(
     } else {
         codes[codes.len() / 2]
     };
-    let (sky, words) = sky_and_words(code);
     Ok(Some(Period {
         start: zone.to_timestamp(start)?,
         end: zone.to_timestamp(end)?,
@@ -175,8 +144,8 @@ fn half(
         daytime,
         temperature,
         feels_like: None,
-        sky,
-        words,
+        sky: sky(code),
+        words: Description::Code(code),
     }))
 }
 
@@ -248,6 +217,7 @@ impl Source {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::EN;
 
     /// Hours from `start`, a midnight at the place, each with a temperature and a code.
     fn sample(zone: &str, start: &str, hours: &[(f64, u16)]) -> Forecast {
@@ -340,14 +310,20 @@ mod tests {
         let forecast = sample("Australia/Sydney", "2026-12-23T13:00:00Z", &hours);
         let now = |time: &str| {
             let now = forecast.now(at(time)).unwrap();
-            (now.temperature, now.feels_like, now.words.as_str())
+            (now.temperature, now.feels_like, &now.words)
         };
         assert_eq!(
             now("2026-12-23T13:20:00Z"),
-            (20.6, Some(18.2), "Light rain")
+            (20.6, Some(18.2), &Description::Code(61))
         );
-        assert_eq!(now("2026-12-23T13:50:00Z"), (21.0, Some(19.0), "Cloudy"));
-        assert_eq!(now("2026-12-23T14:00:00Z"), (19.0, Some(17.0), "Fog"));
+        assert_eq!(
+            now("2026-12-23T13:50:00Z"),
+            (21.0, Some(19.0), &Description::Code(3))
+        );
+        assert_eq!(
+            now("2026-12-23T14:00:00Z"),
+            (19.0, Some(17.0), &Description::Code(45))
+        );
         let day = |time: &str| forecast.now(at(time)).unwrap().daytime;
         assert!(!day("2026-12-23T18:59:00Z") && day("2026-12-23T19:00:00Z"));
     }
@@ -367,16 +343,14 @@ mod tests {
 
     #[test]
     fn every_code_has_a_sky_and_words() {
-        let known = [
-            0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82,
-            85, 86, 95, 96, 97, 99,
-        ];
         let read: Vec<_> = (0..=200).filter(|code| sky(*code).is_some()).collect();
-        assert_eq!(read, known);
-        assert_eq!(sky(61), Some((Sky::Rain, "Light rain")));
-        assert_eq!(sky(86), Some((Sky::Snow, "Heavy snow showers")));
-        assert_eq!(sky(95), Some((Sky::Storm, "Thunderstorm")));
-        assert_eq!(sky_and_words(42), (None, "Weather code 42".into()));
+        assert_eq!(read, EN.weather.map(|(code, _)| code));
+        assert_eq!(EN.weather(61), "Light rain");
+        assert_eq!(EN.weather(42), "Weather code 42");
+        assert_eq!(
+            [61, 86, 95].map(sky),
+            [Some(Sky::Rain), Some(Sky::Snow), Some(Sky::Storm)]
+        );
     }
 
     #[test]

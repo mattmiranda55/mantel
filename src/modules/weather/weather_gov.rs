@@ -1,6 +1,6 @@
 //! Reads forecasts from weather.gov, which needs no key and covers the United States.
 
-use super::forecast::{Forecast, Period, Sky, Units};
+use super::forecast::{Description, Forecast, Period, Sky, Units};
 use crate::modules::fetch;
 use jiff::ToSpan;
 use jiff::civil::DateTime;
@@ -137,7 +137,7 @@ impl RawPeriod {
             temperature: self.temperature,
             feels_like,
             sky,
-            words: self.short_forecast,
+            words: Description::Text(self.short_forecast),
         })
     }
 }

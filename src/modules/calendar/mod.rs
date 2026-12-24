@@ -7,6 +7,7 @@ use super::{
     Kind, Look, Module, OFFSET_MS, Poll, Update, Wake, clock_format, color, day_name, problem,
     settings, twelve, white, yes,
 };
+use crate::words::{Words, fill};
 use ics::{Event, Source};
 use jiff::{ToSpan, ZonedDateTime};
 use rune::{Color, El, TextStyle, col, el, row, text};
@@ -117,13 +118,14 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
 }
 
 /// Says when an event is, or when it ends if it has started.
-fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>) -> String {
+fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>, words: &Words) -> String {
     let zone = now.time_zone();
     let today = now.date();
     let start = event.start.to_zoned_datetime(zone.clone());
     let end = event.end.to_zoned_datetime(zone.clone());
+    let until = |what: &str| fill(words.until, what);
     if event.start > now.timestamp() {
-        let day = day_name(start.date(), today);
+        let day = day_name(start.date(), today, words);
         return match time_format {
             Some(format) if !event.all_day => format!("{day} {}", start.strftime(format)),
             _ => day,
@@ -132,15 +134,15 @@ fn when(event: &Event, now: &ZonedDateTime, time_format: Option<&str>) -> String
     if event.all_day {
         let last = end.date().saturating_sub(1.day());
         return if last <= today {
-            "Today".into()
+            words.today.into()
         } else {
-            format!("Until {}", day_name(last, today))
+            until(&day_name(last, today, words))
         };
     }
     match time_format {
-        Some(format) if end.date() == today => format!("Until {}", end.strftime(format)),
-        None if end.date() == today => "Today".into(),
-        _ => format!("Until {}", day_name(end.date(), today)),
+        Some(format) if end.date() == today => until(&end.strftime(format).to_string()),
+        None if end.date() == today => words.today.into(),
+        _ => until(&day_name(end.date(), today, words)),
     }
 }
 
@@ -212,7 +214,7 @@ impl Module for Events {
                 return problem(look.name, why, look);
             }
             let loaded = fetches().any(|f| f.value.is_some());
-            return el().children(loaded.then(|| line("No events".into()).opacity(0.6)));
+            return el().children(loaded.then(|| line(look.words.no_events.into()).opacity(0.6)));
         }
         let events = events.into_iter().map(|(event, dot)| {
             let dot = || el().size(h * 0.42, h * 0.42).radius(h * 0.21).fill(dot);
@@ -221,7 +223,7 @@ impl Module for Events {
                 .gap(h * 0.6)
                 .children(self.dots.then(dot))
                 .child(line(event.title.clone()).truncate().grow(1.0).min_w(0.0))
-                .child(line(when(event, &self.now, self.time_format)).opacity(0.6))
+                .child(line(when(event, &self.now, self.time_format, look.words)).opacity(0.6))
         });
         col()
             .w(look.width.unwrap_or(h * 22.0))
@@ -233,6 +235,7 @@ impl Module for Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::EN;
 
     #[test]
     fn bad_settings_are_refused() {
@@ -269,7 +272,7 @@ mod tests {
                 end: at(end),
                 all_day,
             };
-            [Some("%-I:%M %p"), None].map(|format| when(&event, &now, format))
+            [Some("%-I:%M %p"), None].map(|format| when(&event, &now, format, &EN))
         };
         assert_eq!(
             say("12-24T15:00", "12-24T16:00", false),

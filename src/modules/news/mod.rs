@@ -7,6 +7,7 @@ use super::{
     Kind, Look, Module, Poll, Update, Wake, color, every_ms, next_change, problem, settings, white,
     yes,
 };
+use crate::words::Words;
 use feeds::{Feeds, Headline};
 use rune::{Color, El, TextStyle, col, el, text};
 use serde::Deserialize;
@@ -96,16 +97,14 @@ fn following<'a>(headlines: &'a [Headline], shown: Option<&Headline>) -> Option<
         .or(headlines.first())
 }
 
-fn ago(seconds: i64) -> String {
+fn ago(seconds: i64, words: &Words) -> String {
     let minutes = seconds.max(0) / 60;
-    let (count, unit) = match minutes {
-        0 => return "now".into(),
-        1..60 => (minutes, "minute"),
-        60..1440 => (minutes / 60, "hour"),
-        _ => (minutes / 1440, "day"),
-    };
-    let s = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{s} ago")
+    match minutes {
+        0 => words.just_now.into(),
+        1..60 => words.minutes_ago.of(minutes),
+        60..1440 => words.hours_ago.of(minutes / 60),
+        _ => words.days_ago.of(minutes / 1440),
+    }
 }
 
 impl Module for News {
@@ -151,7 +150,7 @@ impl Module for News {
         };
         let source = self.source.then(|| headline.source.clone());
         let age = headline.published.filter(|_| self.age);
-        let age = age.map(|at| ago(self.shown_at - at));
+        let age = age.map(|at| ago(self.shown_at - at, look.words));
         let about: Vec<_> = source.into_iter().chain(age).collect();
         let about = (!about.is_empty()).then(|| {
             line(&about.join("  ·  "), look.size * 0.55, 500.0)
@@ -173,6 +172,7 @@ impl Module for News {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::EN;
     use feeds::tests::headline;
 
     #[test]
@@ -199,6 +199,7 @@ mod tests {
 
     #[test]
     fn ages_are_rounded_down() {
+        let ago = |seconds| ago(seconds, &EN);
         assert_eq!([ago(-5), ago(59)], ["now", "now"]);
         assert_eq!([ago(60), ago(3599)], ["1 minute ago", "59 minutes ago"]);
         assert_eq!([ago(7200), ago(90_000)], ["2 hours ago", "1 day ago"]);
