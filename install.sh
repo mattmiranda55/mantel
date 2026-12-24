@@ -51,8 +51,9 @@ main() {
     *) arch= ;;
     esac
     # A 32-bit Raspberry Pi OS can have a 64-bit kernel.
-    [ -n "$arch" ] && [ "$(getconf LONG_BIT)" = 64 ] ||
+    if [ -z "$arch" ] || [ "$(getconf LONG_BIT)" != 64 ]; then
         fail "this needs a 64-bit Raspberry Pi OS, or a PC with 64-bit Linux"
+    fi
     [ "$(id -u)" != 0 ] || fail "run this without sudo, as the user who logs in to the desktop"
 
     local version installed folder file link
