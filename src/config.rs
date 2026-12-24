@@ -333,15 +333,63 @@ impl Entry {
     }
 }
 
-/// The config without links, private settings or comments, to show to other people.
+/// The config without links, private settings or comments, to show to other people. A section with a
+/// mistake can have a private setting under a misspelled name, so it only keeps its place.
 pub fn export(text: &str) -> Result<String, String> {
-    parse(text)?;
+    let enabled: Vec<_> = parse(text)?.modules.into_iter().map(|m| m.name).collect();
     let mut file: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut plain = file.clone();
+    let labelled = take_labelled(&mut plain, &enabled);
     for (name, value) in &mut file {
-        let private = kind(name).map_or(&[][..], |kind| kind.private);
-        hide(value, private);
+        match (kind(name), value) {
+            (None, value) => hide(value, &[]),
+            (Some(kind), Value::Table(section)) => {
+                let works = plain.get(name).is_some_and(|plain| builds(kind, plain));
+                for (key, value) in section.iter_mut() {
+                    if let Some(whole) = labelled.get(&format!("{name}.{key}")) {
+                        let works = builds(kind, whole);
+                        let section = value.as_table_mut().expect("a labelled section is a table");
+                        for (key, value) in section.iter_mut() {
+                            hide_setting(key, value, kind, works);
+                        }
+                    } else {
+                        hide_setting(key, value, kind, works);
+                    }
+                }
+            }
+            (Some(_), value) => hide_all(value),
+        }
     }
     toml::to_string(&file).map_err(|e| e.to_string())
+}
+
+fn builds(kind: &Kind, section: &Value) -> bool {
+    section.as_table().is_some_and(|section| {
+        let mut settings = section.clone();
+        settings.retain(|key, _| !PLACE_KEYS.contains(&key));
+        (kind.build)(settings).is_ok()
+    })
+}
+
+/// `works` is whether the module accepts the section that the setting is in.
+fn hide_setting(key: &str, value: &mut Value, kind: &Kind, works: bool) {
+    if kind.private.contains(&key) {
+        *value = Value::String(HIDDEN.into());
+    } else if works || PLACE_KEYS.contains(&key) {
+        hide(value, kind.private);
+    } else {
+        hide_all(value);
+    }
+}
+
+/// Only leaves the names of settings, and what is true or false.
+fn hide_all(value: &mut Value) {
+    match value {
+        Value::Boolean(_) => {}
+        Value::Array(values) => values.iter_mut().for_each(hide_all),
+        Value::Table(table) => table.iter_mut().for_each(|(_, value)| hide_all(value)),
+        _ => *value = Value::String(HIDDEN.into()),
+    }
 }
 
 fn hide(value: &mut Value, private: &[&str]) {
@@ -529,6 +577,57 @@ mod tests {
             assert_eq!(shown.matches(HIDDEN).count(), 10, "{shown}");
             assert!(shown.contains("[weather.a]") && shown.contains("metric"));
         }
+    }
+
+    #[test]
+    fn export_hides_what_it_does_not_recognize() {
+        let place = "x = 111\ny = 1\nsize = 1\ntitle = 'Kept'\n";
+        for name in ["script", "script.a"] {
+            for enabled in ["'date'", &format!("'date', '{name}'")] {
+                let text = format!(
+                    "[modules]\nenabled = [{enabled}]\n{DATE}color = '#abc'\n[{name}]\n{place}\
+                    comand = 'curl -u me:secret'\ntokn = 'secret'\nlatitud = 12.5\ncard = true\n\
+                    born = 1999-01-02\nlist = ['secret', 7777]\nshow = false\n\
+                    more = {{ key = 'secret', deep = 8888 }}"
+                );
+                let shown = export(&text).unwrap();
+                for private in ["secret", "12.5", "1999", "7777", "8888"] {
+                    assert!(!shown.contains(private), "{shown}");
+                }
+                for kept in [
+                    "111",
+                    "Kept",
+                    "comand",
+                    "card = true",
+                    "show = false",
+                    "#abc",
+                ] {
+                    assert!(shown.contains(kept), "{kept}: {shown}");
+                }
+            }
+        }
+        let shown = export("script = 'secret'\n[modules]\nenabled = []").unwrap();
+        assert!(!shown.contains("secret"));
+    }
+
+    #[test]
+    fn a_mistake_hides_only_its_own_section() {
+        let place = "x = 1\ny = 1\nsize = 1\n";
+        let text = format!(
+            "[modules]\nenabled = []\n[date]\n{place}format = '%A'\n\
+            [date.a]\n{place}format = '%B'\ncolour = 'red'\n[date.b]\n{place}format = '%Y'"
+        );
+        let shown = export(&text).unwrap();
+        assert!(shown.contains("%A") && shown.contains("%Y"), "{shown}");
+        assert!(!shown.contains("%B") && !shown.contains("red"), "{shown}");
+    }
+
+    #[test]
+    fn export_changes_nothing_in_a_public_config() {
+        let text = "[modules]\nenabled = [\"date.a\"]\n\n[date.a]\nx = 1\ny = \"5%\"\nsize = 1\n\
+            format = \"%A\"\n\n[date]\nx = 1\ncolor = \"#fff\"\n\n[screen]\nstats = true\n";
+        let exported: Table = export(text).unwrap().parse().unwrap();
+        assert_eq!(exported, text.parse::<Table>().unwrap());
     }
 
     #[test]

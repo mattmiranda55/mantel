@@ -226,7 +226,7 @@ otherwise, so if one gets stuck, the next can still be done. 9 to 15 are less de
 how the features before them were done.
 
 **1. Small fixes**
-- [ ] 1.1 `config export` hides what it doesn't recognize
+- [x] 1.1 `config export` hides what it doesn't recognize
 - [ ] 1.2 Log lines name the labelled section
 - [ ] 1.3 Betas only for those who ask, once there is a stable release
 
