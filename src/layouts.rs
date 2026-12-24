@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn an_unknown_layout_lists_the_others() {
-        assert!(find("desk").unwrap().contains("[flip-clock]"));
+        assert!(find("desk").unwrap().contains("[clock]"));
         assert!(find("office").unwrap_err().contains("family, desk, agenda"));
     }
 }

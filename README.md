@@ -3,8 +3,8 @@
 A customizable always-on dashboard for the Raspberry Pi, written in Rust with
 [Rune](https://github.com/anomalyco/rune).
 
-It is in beta. The modules are a flip clock, the date, weather, news headlines, calendars, sports scores
-and pictures from a bucket.
+It is in beta. The modules are a clock, a flip clock, the date, weather, news headlines, calendars, sports
+scores and pictures.
 
 ## Install
 
@@ -14,8 +14,8 @@ It needs a Raspberry Pi with the 64-bit Raspberry Pi OS and its desktop. It is t
 curl -fsSL https://raw.githubusercontent.com/mattmiranda55/mantel/main/install.sh | bash
 ```
 
-This puts the newest release in `~/.local/bin` and writes `~/.config/mantel.toml` if you have none. Run
-it again to update. Then show the dashboard:
+This puts the newest release in `~/.local/bin` and writes `~/.config/mantel.toml` if you have none. Then
+show the dashboard:
 
 ```sh
 mantel start
@@ -26,15 +26,34 @@ The screen stays black for about four minutes the first time, while the Pi prepa
 `mantel start` runs it as a systemd user service, now and at every login. `mantel help` lists the other
 commands.
 
+`mantel update` installs the newest release, betas included, and restarts the dashboard if it is running.
+Your config stays as it is. For another version, run `MANTEL_VERSION=v0.1.0-beta.1 mantel update`. In
+v0.1.0-beta.1 itself there is no `update` yet, so run the install command again there.
+
+## Example layouts
+
+- `family`: weather, events and games over a large clock, with headlines below
+- `desk`: a smaller clock with weather and headlines, for a side monitor
+- `agenda`: a long list of events beside the time and the weather
+
+`mantel init` never overwrites a config, so rename yours first:
+
+```sh
+mv ~/.config/mantel.toml ~/.config/mantel.old.toml
+mantel init family
+```
+
+They start with public examples. The comments in the file show where your location, calendars and teams go.
+
 ## Config
 
 List the modules you want, then give each one a section:
 
 ```toml
 [modules]
-enabled = ["flip-clock", "date"]
+enabled = ["clock", "date"]
 
-[flip-clock]
+[clock]
 x = "50%"
 y = "44%"
 size = "36%"
@@ -59,6 +78,21 @@ width = 590               # or "30%"
 
 `card` and `card_border` under `[screen]` set the colors of the boxes.
 
+### Clocks
+
+```toml
+[clock]
+x = "50%"
+y = "44%"
+size = "36%"
+hours = 12                # or 24
+seconds = false
+color = "#ffffff"
+```
+
+For split flaps that turn as the time changes, use `flip-clock` instead. It takes the same settings,
+except `color`.
+
 ### Weather
 
 ```toml
@@ -69,6 +103,7 @@ size = "12%"
 anchor = "top-left"
 latitude = 38.8895
 longitude = -77.0353
+source = "weather.gov"    # or "open-meteo", for places outside the United States
 units = "imperial"        # or "metric"
 current = true            # the weather now
 days = 3                  # 0 to 6
@@ -76,7 +111,13 @@ today = true              # false starts with tomorrow
 layout = "row"            # or "stacked", with a line for each day
 ```
 
-Forecasts come from [weather.gov](https://www.weather.gov), which only covers the United States.
+Forecasts come from [weather.gov](https://www.weather.gov), which only covers the United States. For
+anywhere else, set `source = "open-meteo"`. Neither needs a key.
+
+[Weather data by Open-Meteo.com](https://open-meteo.com/), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mantel rounds the numbers and works out each
+day's high, low and icon from the hourly forecast. Open-Meteo is free for non-commercial use, up to 10,000
+requests a day. Mantel makes about 144.
 
 ### News
 

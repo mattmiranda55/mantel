@@ -1,7 +1,7 @@
 # Mantel reads this file again whenever you save it.
 
 [modules]
-enabled = ["flip-clock", "date"]
+enabled = ["clock", "date"]
 
 # Every module can have these, and needs the first three:
 #   x, y     where it goes, in pixels or as part of the screen: 200 or "50%"
@@ -14,7 +14,8 @@ enabled = ["flip-clock", "date"]
 #   title    a heading over it
 #   layer    a higher layer is drawn over a lower one: 0 unless you set it
 
-[flip-clock]
+# For a split-flap clock, write flip-clock instead of clock, here and in the list above.
+[clock]
 x = "50%"
 y = "44%"
 size = "36%"

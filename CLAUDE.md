@@ -5,8 +5,8 @@ want a smart display rather than a mirror. Rust, with [Rune](https://github.com/
 the UI. Built for the owner first, with a public release planned.
 
 **Status:** the core works: modules, TOML config, live reload, CLI and systemd service. The modules so
-far are `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. `update` and
-multiple pages are not built yet.
+far are `clock`, `flip-clock`, `date`, `weather`, `news`, `calendar`, `sports` and `images`. Multiple
+pages are not built yet.
 
 ## Why it exists
 
@@ -33,14 +33,16 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   - Let the user pick which parts of a module to show.
 - **Install:** `curl -fsSL <link>/install.sh | bash`. It downloads the latest GitHub release,
   verifies its checksum, installs to `~/.local/bin` without sudo, and never overwrites a config.
-  There is no site yet, so the README links to the script on GitHub. No `.deb` and no apt repo.
+  There is no site yet, so the README links to the script on GitHub.
+  `mantel update` runs the copy of that script that is built into the program, and refuses to run from
+  anywhere but `~/.local/bin`. No `.deb` and no apt repo.
 - Keep fetching data separate from drawing it, so that Rune could be replaced.
 
 ```toml
 [modules]
-enabled = ["flip-clock", "date"]
+enabled = ["clock", "date"]
 
-[flip-clock]
+[clock]
 x = "50%"
 y = "44%"
 size = "36%"
@@ -48,6 +50,9 @@ hours = 12
 ```
 
 `src/starter.toml` is what `init` writes, and explains the settings that every module shares.
+`init <layout>` writes one from `src/layouts/` instead. To add one, put the file there, list it in
+`src/layouts.rs` and in `HELP` in `src/cli.rs`, and look at it at 1920x1080 and 1280x720. Use only public
+examples in it.
 
 ### Adding a module
 
@@ -64,7 +69,7 @@ unless its own settings change.
 A module that uses the network calls `Fetch::start` in its first `poll` (`src/modules/fetch.rs`). It
 runs on its own thread, wakes the app when something arrives, retries a failure after a minute and
 stops when the module is dropped. Keep the fetching in its own file that knows nothing about Rune, as
-`weather/forecast.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` copies pictures to
+`weather/weather_gov.rs`, `news/feeds.rs` and `images/bucket.rs` do. `images` copies pictures to
 `~/.cache/mantel/images`, so they show offline.
 
 - A public R2 link can't list a folder, so `images` needs the S3 API link and a read-only key.
@@ -78,7 +83,11 @@ along the bottom. Its config and CSS are in `~/MagicMirror/config` on the Pi, wi
 location in them. Mask those before printing anything from there.
 
 - weather.gov needs no key and only covers the United States. Its forecast starts tomorrow once the
-  day is over, and `weather` shows it that way.
+  day is over, and `weather` shows it that way with either source.
+- Open-Meteo covers the world. `weather/open_meteo.rs` builds days (6 to 18) and nights from its hours to
+  match weather.gov, because its own daily numbers run from midnight to midnight. Ask it for
+  `timeformat=unixtime`: its text times ignore a clock change during the forecast. It is free for
+  non-commercial use only, and its license asks for the credit under the forecast.
 - Feed links can hold a login or a key, so `news` only logs their host.
 - ESPN's `site.api.espn.com` is undocumented, so only `sports/espn.rs` knows about it. A team's schedule
   says which game matters and its scoreboard has the live score. College basketball teams need their
@@ -137,7 +146,7 @@ What it took to reach 60 fps:
 1. Leave it running for a day or two with `stats = true` under `[screen]`. `mantel logs` gets one line a
    minute; watch for memory growth.
 2. Multiple pages.
-3. `update`, example layouts and modules that other people would want.
+3. More modules and layouts that other people would want.
 4. A faster first start.
 
 ## Working on it
@@ -145,6 +154,8 @@ What it took to reach 60 fps:
 ```sh
 cargo fmt && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 cargo run -- run --windowed --config src/starter.toml  # try it on this machine
+# A debug build can draw to pictures instead:
+target/debug/mantel run --windowed --config FILE --realtime --fps 1 --frames 10 --size 1920x1080 --scale 1 --out DIR
 MANTEL_PI=<ssh host> scripts/deploy.sh  # build, install on the Pi, restart
 MANTEL_PI=<ssh host> MANTEL_VIA=<ssh host> scripts/deploy.sh  # when another machine reaches the Pi
 ```

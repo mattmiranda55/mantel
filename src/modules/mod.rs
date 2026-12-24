@@ -3,6 +3,7 @@
 //! To add one, make its folder, export a `KIND` from it and list that in `KINDS`.
 
 pub mod calendar;
+pub mod clock;
 pub mod date;
 mod fetch;
 pub mod flip_clock;
@@ -18,6 +19,7 @@ use serde::de::DeserializeOwned;
 use toml::Table;
 
 pub const KINDS: &[Kind] = &[
+    clock::KIND,
     flip_clock::KIND,
     date::KIND,
     weather::KIND,

@@ -2,7 +2,7 @@
 # To make it yours, change the calendar links and the location.
 
 [modules]
-enabled = ["calendar", "flip-clock", "date", "weather"]
+enabled = ["calendar", "clock", "date", "weather"]
 
 [calendar]
 x = "3%"
@@ -19,16 +19,16 @@ calendars = [
   { link = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color = "#ff6b6b" },
 ]
 
-[flip-clock]
+[clock]
 x = "79%"
-y = "5.3%"
-size = "20.6%"
+y = "1%"
+size = "22%"
 anchor = "top"
 hours = 12
 
 [date]
 x = "79%"
-y = "35.2%"
+y = "31.5%"
 size = "3.6%"
 format = "%A, %B %-d"
 

@@ -2,18 +2,18 @@
 # To make it yours, change the location and the feeds.
 
 [modules]
-enabled = ["flip-clock", "date", "weather", "news"]
+enabled = ["clock", "date", "weather", "news"]
 
-[flip-clock]
+[clock]
 x = "6%"
-y = "13%"
+y = "8.5%"
 size = "26%"
 anchor = "top-left"
 hours = 12
 
 [date]
 x = "6%"
-y = "43.5%"
+y = "39.5%"
 size = "5%"
 anchor = "top-left"
 format = "%A, %B %-d"

@@ -2,7 +2,7 @@
 # To make it yours, change the location, the calendar links and the teams.
 
 [modules]
-enabled = ["weather", "calendar", "sports", "flip-clock", "date", "news"]
+enabled = ["weather", "calendar", "sports", "clock", "date", "news"]
 
 [weather]
 x = "1.5%"
@@ -43,7 +43,7 @@ title = "GAMES"
 # Your teams: the league, then the code in the address of the team's page on espn.com.
 teams = ["nfl/kc", "nba/lal", "mlb/nyy"]
 
-[flip-clock]
+[clock]
 x = "50%"
 y = "57%"
 size = "31%"

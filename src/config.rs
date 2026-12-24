@@ -313,7 +313,7 @@ mod tests {
     fn the_starter_config_works() {
         let config = check(STARTER, Path::new("mantel.toml")).unwrap();
         let names: Vec<_> = config.modules.iter().map(|m| m.kind.name).collect();
-        assert_eq!(names, ["flip-clock", "date"]);
+        assert_eq!(names, ["clock", "date"]);
     }
 
     #[test]
@@ -342,7 +342,7 @@ mod tests {
     fn mistakes_are_named() {
         let on = "[modules]\nenabled = ['date']\n";
         assert!(error("").contains("[modules]"));
-        assert!(error("[modules]\nenabled = ['dat']").contains("flip-clock, date, weather"));
+        assert!(error("[modules]\nenabled = ['dat']").contains("clock, flip-clock, date, weather"));
         assert!(
             error("[modules]\nenabled = ['date', 'date']\n[date]\nx=1\ny=1\nsize=1")
                 .contains("twice")
