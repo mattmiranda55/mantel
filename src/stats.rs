@@ -93,11 +93,15 @@ impl Sampler {
             rss_mb: read("/proc/self/status")
                 .and_then(|s| rss_kb(&s))
                 .map(|kb| kb / 1024.0),
-            temp_c: read("/sys/class/thermal/thermal_zone0/temp")
-                .and_then(|s| s.trim().parse::<f64>().ok())
-                .map(|m| m / 1000.0),
+            temp_c: temperature(),
         }
     }
+}
+
+/// Of the processor, in °C.
+pub fn temperature() -> Option<f64> {
+    let text = std::fs::read_to_string("/sys/class/thermal/thermal_zone0/temp").ok()?;
+    Some(text.trim().parse::<f64>().ok()? / 1000.0)
 }
 
 fn cpu_ticks(stat: &str) -> Option<u64> {

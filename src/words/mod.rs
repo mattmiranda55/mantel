@@ -75,6 +75,14 @@ pub struct Words {
     pub nothing_to_do: &'static str,
     pub more: &'static str,
 
+    pub temperature: &'static str,
+    pub memory: &'static str,
+    pub disk: &'static str,
+    pub uptime: &'static str,
+    pub address: &'static str,
+    /// For space on a disk.
+    pub free: &'static str,
+
     pub home: Home,
 }
 

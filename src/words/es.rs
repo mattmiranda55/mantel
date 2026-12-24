@@ -121,6 +121,13 @@ pub static ES: Words = Words {
     nothing_to_do: "Nada que hacer",
     more: "y {} más",
 
+    temperature: "Temperatura",
+    memory: "Memoria",
+    disk: "Disco",
+    uptime: "Encendido",
+    address: "Dirección IP",
+    free: "{} libres",
+
     home: Home {
         open: "Abierto",
         closed: "Cerrado",

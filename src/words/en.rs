@@ -121,6 +121,13 @@ pub static EN: Words = Words {
     nothing_to_do: "Nothing to do",
     more: "and {} more",
 
+    temperature: "Temperature",
+    memory: "Memory",
+    disk: "Disk",
+    uptime: "Uptime",
+    address: "IP address",
+    free: "{} free",
+
     home: Home {
         open: "Open",
         closed: "Closed",

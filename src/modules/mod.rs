@@ -16,6 +16,7 @@ pub mod qr;
 pub mod script;
 pub mod sports;
 pub mod sun;
+pub mod system;
 pub mod text;
 pub mod todo;
 pub mod weather;
@@ -46,6 +47,7 @@ pub const KINDS: &[Kind] = &[
     sun::KIND,
     text::KIND,
     qr::KIND,
+    system::KIND,
 ];
 
 pub struct Kind {

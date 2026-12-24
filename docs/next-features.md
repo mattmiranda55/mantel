@@ -287,7 +287,7 @@ how the features before them were done.
 **13. More small modules**
 - [x] 13.1 `text`
 - [x] 13.2 `qr`
-- [ ] 13.3 `system`
+- [x] 13.3 `system`
 
 **14. Linux on x86_64**
 - [ ] 14.1 Build and publish it

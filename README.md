@@ -524,6 +524,23 @@ text = "https://example.com"
 A `title` with `card = true` says what the code is for. Everybody who sees the screen can join, so a guest network
 is the better one to show. `mantel config export` hides all of it.
 
+### The Pi itself
+
+```toml
+[system]
+x = "3%"
+y = "95%"
+size = "2%"               # the height of the letters
+anchor = "bottom-left"
+width = "22%"
+show = ["temperature", "memory", "disk", "uptime"]   # in this order
+units = "imperial"        # or "metric"
+color = "#ffffff"
+```
+
+`"address"` also shows its address on your network. `memory` is what is in use, and `disk` what is free. A dash means that
+this machine doesn't have it. It looks once a minute.
+
 ## Changes and mistakes
 
 Save the file and the screen changes. If there is a mistake in it, the screen says what is wrong and
