@@ -21,7 +21,7 @@ These are the owner's complaints about MagicMirror. Check designs against them.
 ## Agreed design
 
 - **One binary with a CLI:** `init`, `start`, `stop`, `status`, `logs`, `check`, `reload`, `update`,
-  `uninstall`, `config export`. A systemd user service handles login start and crash restarts.
+  `uninstall`, `page`, `config export`. A systemd user service handles login start and crash restarts.
 - **One config file:** `~/.config/mantel.toml`, private URLs and keys included. `init` creates it
   readable only by its owner. `config export` prints a copy with URLs, keys and location removed.
 - **Live reload:** a bad edit shows the error and keeps the last working layout.
@@ -42,6 +42,8 @@ These are the owner's complaints about MagicMirror. Check designs against them.
   - Never poll a flip clock that is off the screen, because it captures its digits from there.
   - `images` returns true for `loads_ahead`, so it is drawn to nowhere and polled from five seconds before
     its page comes.
+- **Orders:** `src/control.rs` takes those of `mantel page` and others on `$XDG_RUNTIME_DIR/mantel.sock`, never on the
+  network. `obey` in `src/dashboard.rs` carries them out, but not while the clock flips.
 - **Night:** `src/night.rs` says how bright the screen is, `src/sun.rs` knows when the sun sets, and `src/power.rs` turns the monitor off with
   `wlopm`, which keeps the output and the window. Never use `wlr-randr --off`, which removes the output.
   Modules are off the screen then, as on another page. The unit's `ExecStopPost` turns the monitor on.

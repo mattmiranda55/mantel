@@ -295,6 +295,9 @@ fn pages(mut section: Table) -> Result<(i64, Vec<Page>), String> {
                 "[pages] {name:?} has to be made of letters, digits, - and _"
             ));
         }
+        if name == "next" || name == "previous" {
+            return Err(format!("[pages] {name:?} can't be a name, because `mantel page {name}` turns the page"));
+        }
         let at = format!("pages.{name}");
         let PageSettings { enabled, from, to } = self::section(&at, page)?;
         let hours = match (from, to) {

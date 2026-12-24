@@ -1,7 +1,8 @@
 //! The window: places the enabled modules on it and reloads the config when it changes.
 
 use crate::config::{self, Anchor, Config, Entry, Screen};
-use crate::modules::{Look, Module, Poll, Wake};
+use crate::control::{self, Asked, Order, Reply};
+use crate::modules::{Look, Module, Poll, Wake, calm};
 use crate::night::{Light, Watch};
 use crate::pages::Pages;
 use crate::power::{self, Power};
@@ -58,6 +59,9 @@ struct State {
     /// The config from before the window opened, until the first poll shows it.
     first_text: Option<Text>,
     edits: Option<Receiver<Text>>,
+    orders: Option<Receiver<Asked>>,
+    /// Orders that came while the clock flips.
+    waiting: Vec<Asked>,
     waker: Option<Waker>,
     /// Width, height and display scale, as they were last drawn.
     window: Cell<Option<[f32; 3]>>,
@@ -109,7 +113,21 @@ fn setup(s: &mut State, waker: Waker) {
     s.edits = Some(receive);
     let path = s.path.clone();
     let sent = s.first_text.clone().expect("nothing has polled yet");
+    if !rune::is_headless() {
+        match control::listen(waker.clone()) {
+            Ok(orders) => s.orders = Some(orders),
+            Err(e) => eprintln!("mantel: {e}"),
+        }
+    }
     std::thread::spawn(move || watch(&path, sent, &send, &waker));
+}
+
+fn obey(s: &mut State, order: &Order, now: &ZonedDateTime) -> Reply {
+    match order {
+        Order::Pages if s.pages.names().is_empty() => Err("the config has no pages".into()),
+        Order::Pages => Ok(s.pages.names()),
+        Order::Turn(to) => s.pages.pick(to, now).map(|()| Vec::new()),
+    }
 }
 
 /// Shows a config, or the reason that it can't be shown over the layout that is already there.
@@ -197,7 +215,21 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 
     let now = ZonedDateTime::now();
-    let turned = s.pages.turn_if_due(&now);
+    let now_ms = now.timestamp().as_millisecond();
+    let page = s.pages.current.clone();
+    s.pages.turn_if_due(&now);
+    s.waiting
+        .extend(s.orders.iter().flat_map(Receiver::try_iter));
+    let mut wake = Wake::Never;
+    if calm(now_ms) == now_ms {
+        for asked in std::mem::take(&mut s.waiting) {
+            let reply = obey(s, &asked.order, &now);
+            asked.answer(reply);
+        }
+    } else if !s.waiting.is_empty() {
+        wake = Wake::At(calm(now_ms));
+    }
+    let turned = s.pages.current != page;
     changed |= turned;
     changed |= s.night.look_if_due(&now);
     let was_dark = s.dark;
@@ -210,14 +242,10 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let relit = s.dark != was_dark;
     changed |= relit;
     let waker = s.waker.as_ref().expect("setup runs before the first poll");
-    let now_ms = now.timestamp().as_millisecond();
-    let settles = loaded || turned || relit;
-    let mut wake = if settles {
-        Wake::At(now_ms + SETTLE_MS)
-    } else {
-        Wake::Never
-    };
     let mut wake_by = |new: Wake| wake = wake.min(new);
+    if loaded || turned || relit {
+        wake_by(Wake::At(now_ms + SETTLE_MS));
+    }
     let turns_at = s.pages.turns_at.filter(|_| !s.dark);
     for at in turns_at.into_iter().chain(s.night.changes_at) {
         wake_by(Wake::At(at));
@@ -497,6 +525,8 @@ impl State {
             fonts: HashMap::new(),
             first_text,
             edits: None,
+            orders: None,
+            waiting: Vec::new(),
             waker: None,
             window: Cell::new(None),
             tick: Live::new(Color::TRANSPARENT),

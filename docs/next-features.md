@@ -280,7 +280,7 @@ how the features before them were done.
 - [x] 11.2 A month
 
 **12. Control it from the command line**
-- [ ] 12.1 The socket, and `mantel page`
+- [x] 12.1 The socket, and `mantel page`
 - [ ] 12.2 `mantel screen on`, `off` and `auto`
 - [ ] 12.3 `mantel say`
 

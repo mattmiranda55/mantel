@@ -157,6 +157,18 @@ Turning the monitor off needs `wlopm`, which Raspberry Pi OS has. Elsewhere it i
 `sudo apt install wlopm`, and it works on Wayland desktops like labwc and Sway. The monitor comes back on
 when mantel stops. Not every monitor goes dark when its signal ends, so try it once.
 
+## Buttons and sensors
+
+These commands reach the mantel that is running, from a script, a button, a motion sensor, or over SSH:
+
+```sh
+mantel page               # name the pages, with a mark at the one on screen
+mantel page photos        # or next, or previous
+```
+
+A page picked this way stays for at least one `every`, even outside its hours. A change waits up to three seconds if the
+flip clock is turning.
+
 ## Modules
 
 ### Clocks

@@ -1,6 +1,7 @@
 //! Which page is on screen, and when it turns.
 
 use crate::config::Page;
+use crate::control::Turn;
 use crate::modules::{OFFSET_MS, next_change};
 use jiff::{Timestamp, ZonedDateTime};
 
@@ -9,7 +10,9 @@ pub struct Pages {
     list: Vec<Page>,
     every_ms: i64,
     /// The name of the one on screen, if any is in its hours.
-    current: Option<String>,
+    pub current: Option<String>,
+    /// Until when a page stays that was picked by hand, in Unix milliseconds.
+    held_until: Option<i64>,
     /// In Unix milliseconds. Nothing turns if no other page can come.
     pub turns_at: Option<i64>,
     /// The name of the page that comes then.
@@ -34,7 +37,10 @@ impl Pages {
     pub fn load(&mut self, list: Vec<Page>, every_ms: i64, now: &ZonedDateTime) {
         self.list = list;
         self.every_ms = every_ms;
-        let stays = self.current().is_some_and(|page| is_open(page, now));
+        let held = self.is_held(now);
+        let stays = self
+            .current()
+            .is_some_and(|page| held || is_open(page, now));
         if stays {
             self.plan(now);
         } else {
@@ -48,7 +54,48 @@ impl Pages {
         self.turns_at.is_some_and(|at| at <= now_ms) && self.turn(now)
     }
 
+    fn is_held(&self, now: &ZonedDateTime) -> bool {
+        let now_ms = now.timestamp().as_millisecond();
+        self.held_until.is_some_and(|until| until > now_ms)
+    }
+
+    /// Turns to a page by hand, which then stays for at least one `every`, even outside its hours.
+    pub fn pick(&mut self, to: &Turn, now: &ZonedDateTime) -> Result<(), String> {
+        if self.list.is_empty() {
+            return Err("the config has no pages".into());
+        }
+        let mut list = self.list.clone();
+        if *to == Turn::Previous {
+            list.reverse();
+        }
+        let index = if let Turn::To(name) = to {
+            let names: Vec<_> = list.iter().map(|page| &*page.name).collect();
+            let index = names.iter().position(|known| known == name);
+            index.ok_or_else(|| format!("there is no page {name:?}, only {}", names.join(", ")))?
+        } else {
+            let next = next_page(&list, self.current.as_deref(), now);
+            let other = next.filter(|index| Some(&list[*index].name) != self.current.as_ref());
+            other.ok_or("no other page is in its hours")?
+        };
+        self.current = Some(list.swap_remove(index).name);
+        // The round time after it.
+        let whole = now.timestamp().as_millisecond() + self.every_ms - 1;
+        self.held_until = Some(next_change(whole, self.every_ms));
+        self.plan(now);
+        Ok(())
+    }
+
+    /// The names of all pages, with a mark at the one on screen.
+    pub fn names(&self) -> Vec<String> {
+        let mark = |page: &Page| {
+            let on = Some(&page.name) == self.current.as_ref();
+            format!("{} {}", if on { "*" } else { " " }, page.name)
+        };
+        self.list.iter().map(mark).collect()
+    }
+
     fn turn(&mut self, now: &ZonedDateTime) -> bool {
+        self.held_until = None;
         let next = self.next(now);
         let turned = next != self.current;
         self.current = next;
@@ -63,7 +110,8 @@ impl Pages {
             (open > 1).then(|| next_change(now.timestamp().as_millisecond(), self.every_ms));
         let hours = self.list.iter().filter_map(|page| page.hours);
         let hours = hours.map(|hours| hours.next_change(now).as_millisecond() + OFFSET_MS);
-        self.turns_at = every.into_iter().chain(hours).min();
+        let next = every.into_iter().chain(hours).min();
+        self.turns_at = self.held_until.filter(|_| self.is_held(now)).or(next);
         let turns_at = self
             .turns_at
             .and_then(|ms| Timestamp::from_millisecond(ms).ok());
@@ -219,5 +267,61 @@ mod tests {
         let turn = at("12:01:02").timestamp().as_millisecond();
         assert_eq!(comes, [None, Some(turn), None, None]);
         assert_eq!(Pages::default().comes_at("clock"), None);
+    }
+
+    #[test]
+    fn a_page_picked_by_hand_stays_for_a_whole_turn() {
+        let evening = page("c", Some(("20:00", "23:30")));
+        let mut pages = load(
+            vec![page("a", None), page("b", None), evening],
+            30_000,
+            "12:00:10",
+        );
+        let now = at("12:00:10");
+        let mut pick = |to: Turn| {
+            pages.pick(&to, &now)?;
+            let page = pages.current.clone().unwrap();
+            Ok::<_, String>(format!("{page}, {}", follow(&mut pages, "12:00:10", 1)[0]))
+        };
+        // The next round time is 12:00:32, which is too soon. The follow-up turns the page once more.
+        assert_eq!(pick(Turn::Next).unwrap(), "b, 12:01:02 a");
+        assert_eq!(pick(Turn::Previous).unwrap(), "b, 12:01:02 a");
+        assert_eq!(pick(Turn::Previous).unwrap(), "b, 12:01:02 a");
+        // Outside its hours.
+        assert_eq!(pick(Turn::To("c".into())).unwrap(), "c, 12:01:02 a");
+        let unknown = pick(Turn::To("d".into())).unwrap_err();
+        assert_eq!(unknown, "there is no page \"d\", only a, b, c");
+
+        pages.pick(&Turn::To("c".into()), &now).unwrap();
+        assert_eq!(pages.names(), ["  a", "  b", "* c"]);
+        // It stays through a new config, unless that has no such page.
+        let evening = page("c", Some(("20:00", "23:30")));
+        pages.load(vec![page("a", None), evening], 30_000, &now);
+        assert_eq!(pages.current.as_deref(), Some("c"));
+        assert_eq!(
+            follow(&mut pages, "12:00:10", 2),
+            ["12:01:02 a", "20:00:02 c"]
+        );
+        pages.pick(&Turn::To("c".into()), &now).unwrap();
+        pages.load(vec![page("a", None)], 30_000, &now);
+        assert_eq!(
+            (pages.current.as_deref(), pages.turns_at),
+            (Some("a"), None)
+        );
+        assert!(pages.pick(&Turn::Next, &now).unwrap_err().contains("hours"));
+        assert!(
+            Pages::default()
+                .pick(&Turn::Next, &now)
+                .unwrap_err()
+                .contains("no pages")
+        );
+        // No page is in its hours.
+        let mut pages = load(vec![page("a", Some(("20:00", "22:00")))], 5_000, "12:00:00");
+        assert!(pages.pick(&Turn::Previous, &now).is_err());
+        pages.pick(&Turn::To("a".into()), &now).unwrap();
+        assert_eq!(
+            follow(&mut pages, "12:00:10", 2),
+            ["12:00:17 -", "20:00:02 a"]
+        );
     }
 }

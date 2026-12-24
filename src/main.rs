@@ -4,6 +4,7 @@
 
 mod cli;
 mod config;
+mod control;
 mod dashboard;
 mod hours;
 mod layouts;

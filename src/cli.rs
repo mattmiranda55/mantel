@@ -1,5 +1,6 @@
 //! The commands.
 
+use crate::control::{self, Order};
 use crate::night::Light;
 use crate::{config, dashboard, layouts, power, service, update};
 use std::io::{ErrorKind, Write};
@@ -18,6 +19,8 @@ Usage: mantel <command>
   status          show whether it is running
   logs [-f]       show its messages, and with -f keep showing new ones
   check           look for mistakes in the config
+  page            name the pages, with a mark at the one on screen
+  page NAME       turn to a page, or to the next or previous one
   config export   print the config without links, keys or locations
   update          install the newest release, and restart the dashboard if it is on
   uninstall       remove the service and this program, and keep the config
@@ -57,6 +60,8 @@ enum Command {
     Export {
         config: Option<PathBuf>,
     },
+    /// For the mantel that is running.
+    Order(Order),
     Update,
     Uninstall,
     Run {
@@ -89,6 +94,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["stop"] => (Command::Stop, [false; 3]),
         ["reload"] => (Command::Reload, [false; 3]),
         ["status"] => (Command::Status, [false; 3]),
+        ["page", ..] => (Command::Order(Order::parse(&words.join(" "))?), [false; 3]),
         ["update"] => (Command::Update, [false; 3]),
         ["uninstall"] => (Command::Uninstall, [false; 3]),
         ["logs"] => (Command::Logs { follow }, [false, false, true]),
@@ -204,6 +210,11 @@ pub fn main(args: &[String]) -> Result<(), String> {
             println!("{} has no mistakes.", path.display());
         }
         Command::Export { config } => print!("{}", config::export(&read(&or_default(config)?)?)?),
+        Command::Order(order) => {
+            for line in control::send(&order)? {
+                println!("{line}");
+            }
+        }
         Command::Update => update::run(&home()?)?,
         Command::Uninstall => {
             service::uninstall(&home()?)?;
@@ -250,6 +261,7 @@ mod tests {
             command("config export --config a.toml"),
             Ok(Command::Export { config })
         );
+        assert_eq!(command("page"), Ok(Command::Order(Order::Pages)));
         assert_eq!(command("init"), Ok(Command::Init { layout: None }));
         let layout = Some("desk".into());
         assert_eq!(command("init desk"), Ok(Command::Init { layout }));
@@ -268,6 +280,7 @@ mod tests {
             "check --config",
             "start --windowed",
             "--nope",
+            "page a b",
         ] {
             assert!(command(bad).is_err(), "{bad}");
         }
