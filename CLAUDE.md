@@ -232,7 +232,8 @@ Push to `master` for now.
 
 `.github/workflows/ci.yml` lints and tests every push. To release, set `version` in `Cargo.toml`, run
 `cargo check` so that `Cargo.lock` follows, push, then push a tag of the same version. `release.yml`
-checks that they match, builds for the Pi and publishes it. A version with a dash, like `0.2.0-beta.1`,
+checks that they match, builds for the Pi, adds the licenses of everything inside (`scripts/licenses.sh`,
+which fails for a license that `about.toml` doesn't accept) and publishes it. A version with a dash, like `0.2.0-beta.1`,
 becomes a pre-release.
 
 ```sh

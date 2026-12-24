@@ -42,7 +42,8 @@ case \$1 in
 *) echo \"\$1\" >>\"\$ROOT/ran\" ;;
 esac"
         chmod +x "$folder/mantel"
-        (cd "$folder" && tar czf mantel-aarch64-linux.tar.gz mantel &&
+        echo licenses >"$folder/THIRD-PARTY.md"
+        (cd "$folder" && tar czf mantel-aarch64-linux.tar.gz THIRD-PARTY.md mantel &&
             sha256sum mantel-aarch64-linux.tar.gz >mantel-aarch64-linux.tar.gz.sha256)
     done
     for tag in "$@"; do

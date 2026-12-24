@@ -264,7 +264,7 @@ how the features before them were done.
 **8. For new users**
 - [x] 8.1 Script recipes
 - [x] 8.2 Screenshots in the README
-- [ ] 8.3 Licenses of what is built in
+- [x] 8.3 Licenses of what is built in
 
 **9. More weather**
 - [ ] 9.1 Chance of rain

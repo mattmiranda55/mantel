@@ -1,0 +1,16 @@
+# What mantel is built from
+
+mantel itself is under the MIT license. These are the licenses of the crates and fonts inside it.
+
+{{#each licenses}}
+## {{{name}}}
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+
+{{/each}}

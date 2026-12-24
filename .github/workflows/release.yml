@@ -46,11 +46,16 @@ jobs:
           [ "v$("$mantel" --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME" ]
           "$mantel" init
           "$mantel" check
+      # It compares every file of every crate with every license, which takes a minute or two.
+      - name: Collect the licenses
+        run: |
+          cargo install cargo-about --version 0.9.3 --locked --features cli
+          scripts/licenses.sh THIRD-PARTY.md
       - name: Pack it
         run: |
           file=mantel-aarch64-linux.tar.gz
           mkdir dist
-          tar czf "dist/$file" -C target/aarch64-unknown-linux-gnu/release mantel
+          tar czf "dist/$file" THIRD-PARTY.md -C target/aarch64-unknown-linux-gnu/release mantel
           cd dist && sha256sum "$file" > "$file.sha256"
       - name: Publish
         env:
