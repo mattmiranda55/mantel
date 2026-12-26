@@ -2,11 +2,11 @@
 
 mod cards;
 
-use super::{Kind, Look, Module, Poll, Update, Wake, settings, time_in, time_zone};
+use super::{Kind, Look, Module, Poll, Update, Wake, half_day, settings, time_in, time_zone};
 use cards::{Digit, Faces, Hinge};
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
-use rune::{El, row};
+use rune::{El, TextStyle, row};
 use serde::Deserialize;
 use std::time::Duration;
 use toml::Table;
@@ -29,6 +29,8 @@ const WARM_UP_MS: i64 = 500;
 struct Settings {
     /// 12 or 24.
     hours: u8,
+    /// Only shows with 12 hours.
+    ampm: bool,
     seconds: bool,
     /// Another time zone than this machine's, like "Europe/Paris".
     timezone: Option<String>,
@@ -38,6 +40,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             hours: 12,
+            ampm: false,
             seconds: false,
             timezone: None,
         }
@@ -46,11 +49,14 @@ impl Default for Settings {
 
 struct FlipClock {
     format: &'static str,
+    ampm: bool,
     zone: Option<TimeZone>,
     /// How often it flips and how long before that to warm up, in milliseconds.
     step: i64,
     lead: i64,
     digits: Vec<Digit>,
+    /// AM or PM, if it shows.
+    half: Option<&'static str>,
     hinge: Hinge,
     faces: Faces,
     /// When the flip on screen starts moving, which can be up to `WARM_UP_MS` away.
@@ -58,8 +64,13 @@ struct FlipClock {
 }
 
 fn build(section: Table) -> Result<Box<dyn Module>, String> {
+    Ok(Box::new(flip_clock(section)?))
+}
+
+fn flip_clock(section: Table) -> Result<FlipClock, String> {
     let Settings {
         hours,
+        ampm,
         seconds,
         timezone,
     } = settings(section)?;
@@ -76,16 +87,18 @@ fn build(section: Table) -> Result<Box<dyn Module>, String> {
     } else {
         (60_000, WARM_UP_MS)
     };
-    Ok(Box::new(FlipClock {
+    Ok(FlipClock {
         format,
+        ampm: ampm && hours == 12,
         zone: time_zone(timezone.as_deref())?,
         step,
         lead,
         digits: Vec::new(),
+        half: None,
         hinge: Hinge::new(),
         faces: Faces::default(),
         flip_starts: None,
-    }))
+    })
 }
 
 impl FlipClock {
@@ -144,6 +157,11 @@ impl Module for FlipClock {
             changed = true;
         }
 
+        // Not while it flips, because everything else that changes would slow that.
+        let half = self.ampm.then(|| cx.words.half_day(ahead.hour()));
+        changed |= half != self.half;
+        self.half = half;
+
         self.faces.poll(cx.name, cx.tx, cx.waker);
         Update {
             changed,
@@ -160,10 +178,16 @@ impl Module for FlipClock {
             });
             row().gap(w * 0.08).children(digits)
         });
-        row()
+        let clock = row()
             .gap(w * 0.35)
             .children(pairs)
-            .children(self.faces.sheet(look, w, h))
+            .children(self.faces.sheet(look, w, h));
+        let Some(half) = self.half else {
+            return clock;
+        };
+        let style = TextStyle::new(h * 0.2, 600.0).family(look.font);
+        let half = half_day(half, style, cards::ink(), look.words);
+        row().items_end().gap(w * 0.15).child(clock).child(half)
     }
 
     /// Forgets the time, or it would come back with a flip from an old one.
@@ -208,5 +232,28 @@ mod tests {
         assert_eq!(poll(false, "09:10:59.6"), (true, false));
         assert_eq!(poll(true, "09:15:30"), (true, true));
         assert_eq!(poll(false, "09:15:31"), (false, true));
+    }
+
+    #[test]
+    fn am_becomes_pm_once_the_flip_has_landed() {
+        let waker: rune::Waker = std::sync::Arc::new(|| {});
+        let mut clock = flip_clock("ampm = true".parse().unwrap()).unwrap();
+        let mut half = |time: &str, at: f64| {
+            clock.poll(&mut Poll {
+                name: "flip-clock",
+                now: &format!("2026-12-24T{time}Z[UTC]").parse().unwrap(),
+                clock: at,
+                tx: &mut rune::Tx::default(),
+                waker: &waker,
+                words: &crate::words::EN,
+            });
+            clock.half
+        };
+        assert_eq!(half("11:59:30", 0.0), Some("AM"));
+        assert_eq!(half("11:59:59.6", 29.6), Some("AM"));
+        assert_eq!(half("12:00:00.3", 30.3), Some("AM"));
+        assert_eq!(half("12:00:00.7", 30.7), Some("PM"));
+        let on_24_hours = flip_clock("ampm = true\nhours = 24".parse().unwrap());
+        assert!(!on_24_hours.unwrap().ampm);
     }
 }

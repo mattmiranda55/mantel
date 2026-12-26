@@ -63,6 +63,7 @@ title = "PARIS"           # a heading over it
 # font = "~/fonts/Some-Font.ttf"
 when = { from = "00:00", to = "23:59", weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] }
 hours = 24                # or 12
+ampm = false              # true shows AM or PM, with 12 hours
 seconds = true
 timezone = "Europe/Paris" # leave it out for the time zone of your Pi
 color = "#ffffff"
@@ -73,6 +74,7 @@ x = "50%"
 y = "28%"
 size = "32%"
 hours = 12
+ampm = true
 seconds = false
 timezone = "America/New_York"
 

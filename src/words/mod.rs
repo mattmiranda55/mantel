@@ -166,7 +166,7 @@ impl Words {
             let (weekday, weekday_short) =
                 self.weekdays[at.weekday().to_monday_zero_offset() as usize];
             let (month, month_short) = self.months[at.month() as usize - 1];
-            let half = if at.hour() < 12 { self.am } else { self.pm };
+            let half = self.half_day(at.hour());
             let name = match code {
                 'A' => weekday,
                 'a' => weekday_short,
@@ -191,6 +191,11 @@ impl Words {
             rest = &rest[end..];
         }
         named + rest
+    }
+
+    /// AM or PM.
+    pub fn half_day(&self, hour: i8) -> &'static str {
+        if hour < 12 { self.am } else { self.pm }
     }
 
     /// The short name of a date's day.

@@ -308,6 +308,16 @@ fn clock_format(hours: u8) -> Result<&'static str, String> {
     }
 }
 
+/// AM or PM next to a time. It is as wide for both, so that the time stays where it is.
+fn half_day(half: &str, style: TextStyle, color: Color, words: &Words) -> El {
+    let width = |half: &str| rune::text::measure(half, &[], style, None).0;
+    let widest = width(words.am).max(width(words.pm));
+    rune::text(half)
+        .font(style)
+        .color(color)
+        .min_w(widest.ceil())
+}
+
 /// Finds a time zone by its name, like "Europe/Paris".
 fn time_zone(name: Option<&str>) -> Result<Option<TimeZone>, String> {
     let find = |name: &str| {

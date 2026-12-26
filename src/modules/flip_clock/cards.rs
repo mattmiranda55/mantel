@@ -106,6 +106,11 @@ fn color(hex: &str) -> Color {
     rune::color::hex(hex).unwrap_or(Color::WHITE)
 }
 
+/// The colour of the digits.
+pub fn ink() -> Color {
+    color(INK)
+}
+
 fn radius(h: f32) -> f32 {
     h * 0.07
 }
@@ -137,7 +142,7 @@ fn digit_style(font: Family, w: f32, h: f32) -> TextStyle {
 fn glyph(ch: char, style: TextStyle, w: f32, h: f32) -> El {
     text(ch.to_string())
         .font(style)
-        .color(color(INK))
+        .color(ink())
         .align(Align::Center)
         .align_y(Align::Center)
         .size(w, h)

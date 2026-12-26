@@ -144,6 +144,7 @@ size = "36%"
 | Setting | Default | |
 |---|---|---|
 | `hours` | `12` | `12` or `24`. |
+| `ampm` | `false` | Shows AM or PM. With `hours = 24` it never does. |
 | `seconds` | `false` | Shows the seconds. |
 | `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 | `color` | `"#ffffff"` | |
@@ -164,6 +165,7 @@ hours = 24
 | Setting | Default | |
 |---|---|---|
 | `hours` | `12` | `12` or `24`. |
+| `ampm` | `false` | Shows AM or PM. With `hours = 24` it never does. |
 | `seconds` | `false` | Shows the seconds. |
 | `timezone` | | Another time zone, like `"Europe/Paris"`. Without it, the time zone of your Pi. |
 

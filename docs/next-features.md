@@ -1057,6 +1057,7 @@ For the owner, or a session that can reach the Pi. Build and install with `scrip
 | `stocks`, `traffic` | With real keys for a day | keep within the free requests, and be about right |
 | Touch | On a touchscreen: swipe both ways, tap `news`, and tap a screen that `mantel screen off` turned off | turn the page, go to the next headline, and turn the screen on for a minute |
 | `assistant` | `mantel ask "How far away is the moon?"` with a real key, for each service, with and without `web = true` | answer within half a minute, with its websites if it searched |
+| `flip-clock` with `ampm` | Watch a flip, and 11:59 turn to 12:00 | flip as smoothly as without it, and change AM to PM once the flip has landed |
 | First start | `mantel stop`, delete `~/.cache/mesa_shader_cache`, `mantel start`, then read `mantel logs` | show the dashboard within ten seconds, and say that the graphics are ready within two or three minutes |
 | First start | After that, a flip with everything on | run at 60 fps, as before |
 | First start | Restart the Pi | not prepare the graphics again |

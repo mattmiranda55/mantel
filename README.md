@@ -228,7 +228,8 @@ Each needs `x`, `y` and `size`, which these examples leave out.
 
 ```toml
 [clock]
-hours = 24
+hours = 12                # or 24
+ampm = true               # shows AM or PM
 seconds = true
 
 [date]
